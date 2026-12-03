@@ -15,6 +15,9 @@ alike:
 * ``patterns`` (optional): a
   :class:`~graphfaker.schema.patterns.PatternCatalog` of the shapes the pack
   injects, for a pack that injects any.
+* ``ontology`` (optional): the :class:`~graphfaker.schema.ontology.Ontology`
+  the pack's graphs conform to, and ``check``, the pack's own conformance
+  check if it adds rules to the ontology's shape check.
 
 Built-in domains register themselves when ``graphfaker.domains`` is
 imported. Other packages register through the ``graphfaker.domains`` entry
@@ -34,6 +37,7 @@ from pydantic import BaseModel
 from graphfaker.engine.run import GraphRun
 from graphfaker.logger import logger
 from graphfaker.schema.graph import GraphSchema
+from graphfaker.schema.ontology import Conformance, Ontology
 from graphfaker.schema.patterns import PatternCatalog
 from graphfaker.schema.process import ProcessSpec
 
@@ -58,6 +62,20 @@ class Domain:
     #: coverage report needs it to say what a run *failed* to produce, which
     #: the truth tables alone cannot: they only hold what happened.
     patterns: PatternCatalog | None = None
+    #: What the pack's graphs mean: classes, relationships, attributes and
+    #: their alignments. ``graphfaker ontology <name>`` exports it.
+    ontology: Callable[[], Ontology] | None = None
+    #: Validates a graph against the ontology and the pack's own rules.
+    #: Defaults to the ontology's shape check.
+    check: Callable[..., Conformance] | None = None
+
+    def conformance(self, tables: Any) -> Conformance:
+        """Check ``tables`` (a ``GraphTables``) against the pack's ontology."""
+        if self.check is not None:
+            return self.check(tables)
+        if self.ontology is None:
+            raise ValueError(f"domain {self.name!r} declares no ontology")
+        return self.ontology().check(tables)
 
     def run(self, seed: int | None = None, workers: int = 1, **options: Any) -> GraphRun:
         """Validate ``options`` against the options model, then generate."""

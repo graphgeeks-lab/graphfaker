@@ -123,6 +123,18 @@ patterns = run_catalog(ctx, counts, FUNCTIONS, make, round_robin_decoys(CATALOG,
 
 The order that loop walks in is part of what a seed reproduces, so changing it changes every dataset the domain has produced. Both decoy orders are available (`round_robin_decoys`, `grouped_decoys`) because the two packs chose differently before the code was shared, and changing either would have rewritten published measurements for no gain.
 
+## Declaring an ontology
+
+A schema says how nodes are drawn; an ontology says what the finished graph means. A pack that declares one gets an OWL export, a conformance check and `graphfaker ontology <name>` for free. Build an `Ontology` from `ClassSpec`, `PredicateSpec` and `AttributeSpec` (see `graphfaker/schema/ontology.py`; `graphfaker/domains/pharma/ontology.py` is the reference), and register it:
+
+```python
+register(Domain(name="my_domain", ..., ontology=my_ontology, check=my_check))
+```
+
+`check` is optional. Without it the ontology's own shape check runs, and with it you can add rules a shape cannot state. Take enumerations from the constants your generator draws from, not from a second list, and add a test that every generated graph conforms at every hardness level. Then add a test that breaks a graph on purpose and expects each rule to fire, because a checker that has only ever passed proves nothing.
+
+`graphfaker generate` writes `ontology.ttl` next to the dataset for any pack that declares one. Classes marked `concept=True` have instances that are themselves terms (diseases, product categories). The export writes those as OWL classes, in the hierarchy given by every predicate with `semantics="subclass_of"`.
+
 ## Registering
 
 Built-in domains are registered in `graphfaker/domains/__init__.py`:

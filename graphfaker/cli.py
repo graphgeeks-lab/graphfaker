@@ -455,6 +455,11 @@ def generate(
         problems = "; ".join(f"--{'.'.join(str(p) for p in e['loc']).replace('_', '-')}: {e['msg']}" for e in exc.errors())
         raise typer.BadParameter(f"{problems}. Run `graphfaker domains` to see the options.") from exc
     _write_sink(run, out, sink, blind, force)
+    if pack.ontology is not None:
+        # The ontology travels with the data, with this run's taxonomies in it.
+        from pathlib import Path
+
+        (Path(out) / "ontology.ttl").write_text(pack.ontology().to_turtle(run.tables), encoding="utf-8")
     if as_json:
         _dump(_with_coverage(run.manifest.model_dump(), run, coverage, pack.patterns))
     elif coverage:
@@ -687,6 +692,49 @@ def _register_sink(tables, out: str, sink: str) -> None:
             write_duckdb(tables, out, db_path=os.path.join(out, "graph.duckdb"), truth=None, graph="register")
         except ImportError as exc:
             typer.echo(f"wrote {out}/load.sql; database not created: {exc}", err=True)
+
+
+@app.command("ontology", short_help="Export a domain's ontology, or check a dataset against it.")
+def ontology_command(
+    domain: str = typer.Argument(..., help="A domain name from `graphfaker domains` that declares an ontology."),
+    fmt: str = typer.Option("ttl", "--format", help="ttl (OWL in Turtle) | json."),
+    out: str = typer.Option(None, "--out", help="Write to this file instead of standard output."),
+    check: str = typer.Option(None, "--check", help="A dataset directory to validate against the ontology instead of exporting it."),
+):
+    """Examples:
+
+      graphfaker ontology pharma --out pharma.ttl
+
+      graphfaker ontology pharma --check ./kg
+    """
+    from pathlib import Path
+
+    from graphfaker.domains import available, get
+
+    try:
+        pack = get(domain)
+    except KeyError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if pack.ontology is None:
+        with_one = [name for name in available() if get(name).ontology is not None]
+        raise typer.BadParameter(f"domain {domain!r} declares no ontology; these do: {', '.join(with_one) or 'none'}")
+    if check is not None:
+        from graphfaker.backends.tables import GraphTables
+
+        if not Path(check).is_dir():
+            raise typer.BadParameter(f"{check} is not a dataset directory")
+        result = pack.conformance(GraphTables.read_parquet(check))
+        typer.echo(result.summary())
+        raise typer.Exit(0 if result.ok else 1)
+    if fmt not in ("ttl", "json"):
+        raise typer.BadParameter("--format is ttl or json")
+    onto = pack.ontology()
+    text = onto.to_turtle() if fmt == "ttl" else onto.to_json()
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+        typer.echo(f"wrote {out}: {len(onto.concrete)} classes, {len(onto.predicates)} relationships", err=True)
+    else:
+        typer.echo(text)
 
 
 @app.command(

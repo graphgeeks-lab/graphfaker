@@ -34,6 +34,7 @@ social
 fraud
 coordination
 supply-chain
+pharma
 real-world
 ```
 """,

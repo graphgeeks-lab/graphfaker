@@ -2,6 +2,39 @@
 History
 =======
 
+Unreleased
+----------
+
+**A pharma R&D knowledge graph domain** (``graphfaker generate pharma``). Genes, pathways,
+diseases, compounds, trials, sites, sponsors and publications, drawn biology-first: hub genes,
+pathway modules, a disease ontology per therapeutic area, and a drug pipeline whose trial outcomes
+depend on whether the target really drives the disease. The causal mechanisms are the ground truth
+(``mechanisms``, ``genes``, ``evidence``), and ``links`` is an answer key for gene-disease link
+prediction and drug repurposing, with random and hard negatives. Hardness controls how much of the
+truth is observed, how strongly observation follows study bias, and how much noise and literature
+hype imitate it. ``baseline_report`` and ``evidence_report`` measure what naive predictors get.
+See ``docs/domains/pharma.md``.
+
+**The pharma graph as it arrives** (``graphfaker generate pharma-sources``). The pharma knowledge
+graph projected through seven simulated sources (a gene registry, an older genome snapshot, a
+disease ontology, a literature miner, a chemistry database, a pipeline tracker and a trial
+registry), loaded side by side and unresolved. Each source has its own identifiers, names, gaps and
+mistakes: renamed genes, aliases that collide, disease synonyms, compound code names and INNs,
+company and site name variants, renamed sponsors, missing and conflicting values. ``--mess``
+sets how much. The ``crosswalk`` truth table maps every record to its entity, and ``conflicts``
+records every wrong value. ``evaluate_resolution`` scores any resolution as matching and by the
+cross-source paths it recovers, and ``resolution_report`` runs four name-based baselines.
+
+**Ontologies.** ``graphfaker.schema.ontology`` declares what a domain's graph means: classes under an
+upper level, relationships with domain, range, cardinality, symmetry, transitivity and acyclicity,
+typed attributes with units and allowed values, and SKOS alignments to outside vocabularies. It
+exports OWL 2 in Turtle (with a run's own taxonomies written as classes) and JSON, and it checks a
+generated graph the way SHACL checks RDF. A domain registers one with ``Domain(ontology=...)``.
+``graphfaker ontology <domain>`` exports it, ``--check DIR`` validates a dataset, and
+``graphfaker generate`` writes ``ontology.ttl`` next to the data. The pharma pack is the first to
+declare one: Biolink-aligned classes, therapeutic areas and a protein classification as nodes, and
+rules no shape can state.
+
 1.5.1 (2026-11-09)
 ------------------
 
