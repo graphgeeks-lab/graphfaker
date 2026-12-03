@@ -2,6 +2,19 @@
 History
 =======
 
+Unreleased
+----------
+
+**A pharma R&D knowledge graph domain** (``graphfaker generate pharma``). Genes, pathways,
+diseases, compounds, trials, sites, sponsors and publications, drawn biology-first: hub genes,
+pathway modules, a disease ontology per therapeutic area, and a drug pipeline whose trial outcomes
+depend on whether the target really drives the disease. The causal mechanisms are the ground truth
+(``mechanisms``, ``genes``, ``evidence``), and ``links`` is an answer key for gene-disease link
+prediction and drug repurposing, with random and hard negatives. Hardness controls how much of the
+truth is observed, how strongly observation follows study bias, and how much noise and literature
+hype imitate it. ``baseline_report`` and ``evidence_report`` measure what naive predictors get.
+See ``docs/domains/pharma.md``.
+
 1.5.1 (2026-11-09)
 ------------------
 

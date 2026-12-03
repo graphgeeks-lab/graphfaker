@@ -5,7 +5,7 @@ so it can be listed and run by name. See ``docs/adding-a-domain.md`` for how
 to add one.
 """
 
-from graphfaker.domains import coordination, fraud, social, supply_chain
+from graphfaker.domains import coordination, fraud, pharma, social, supply_chain
 from graphfaker.domains.registry import Domain, available, get, register
 
 register(
@@ -79,6 +79,29 @@ register(
 )
 
 
+register(
+    Domain(
+        name="pharma",
+        summary=(
+            "An R&D knowledge graph: genes, pathways, diseases, compounds, trials, sites and "
+            "literature; the genes that truly drive each disease recorded as ground truth, partly "
+            "hidden, with noise and literature hype that imitate them."
+        ),
+        generate=pharma.generate,
+        options=pharma.PharmaConfig,
+        schema=lambda **options: pharma.schema(pharma.PharmaConfig(**options)),
+        schema_note=(
+            "This is the entity half of the pharma domain: its node types, attribute samplers and\n"
+            "the latent therapeutic-area factor. Pathway membership, interactions, the disease\n"
+            "ontology, the mechanisms, the associations, the drug pipeline and the literature come\n"
+            "from code (graphfaker/domains/pharma/biology.py, pipeline.py), not from the schema, so\n"
+            "generating from this file gives the entities only. Use `graphfaker generate pharma`\n"
+            "for the knowledge graph."
+        ),
+    )
+)
+
+
 def supply_chain_schema(options: dict):
     """The supply chain pack's entity schema, for ``graphfaker schema``."""
     from graphfaker.domains.supply_chain import entities
@@ -99,6 +122,7 @@ __all__ = [
     "coordination",
     "fraud",
     "get",
+    "pharma",
     "register",
     "social",
 ]
