@@ -43,6 +43,7 @@ def test_same_seed_same_graph():
 def test_every_entity_and_relationship_is_there(run):
     assert set(run.tables.nodes) == {
         "Gene", "Pathway", "Disease", "Compound", "Trial", "Site", "Sponsor", "Publication",
+        "TherapeuticArea", "ProteinClass",
     }
     for name, frame in run.tables.edges.items():
         assert frame.height > 0, name
@@ -57,6 +58,9 @@ def test_edges_join_one_endpoint_type_each(run):
         "PARTICIPATES_IN": ("Gene", "Pathway"),
         "INTERACTS_WITH": ("Gene", "Gene"),
         "SUBCLASS_OF": ("Disease", "Disease"),
+        "IN_AREA": ("Disease", "TherapeuticArea"),
+        "HAS_PROTEIN_CLASS": ("Gene", "ProteinClass"),
+        "IS_A": ("ProteinClass", "ProteinClass"),
         "ASSOCIATED_WITH": ("Gene", "Disease"),
         "TARGETS": ("Compound", "Gene"),
         "DEVELOPS": ("Sponsor", "Compound"),

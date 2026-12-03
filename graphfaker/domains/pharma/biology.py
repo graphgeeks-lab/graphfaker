@@ -64,6 +64,7 @@ ROLE_VISIBILITY = {DRIVER: 1.4, MODIFIER: 0.75}
 #: written up a lot.
 HYPE_OBSERVED = 0.9
 HYPE_LITERATURE = 3.0
+PPI_METHODS = ["two_hybrid", "affinity_capture", "co_crystal", "co_expression"]
 #: Share of a gene's PPI partners drawn from its own primary pathway.
 INTRA_PATHWAY = 0.6
 
@@ -189,7 +190,7 @@ def interactions(
             TARGET: ids[pairs[:, 1]],
             "confidence": np.round(rng.beta(5.0, 2.0, size=k), 3),
             "method": rng.choice(
-                ["two_hybrid", "affinity_capture", "co_crystal", "co_expression"], size=k, p=[0.3, 0.4, 0.05, 0.25]
+                PPI_METHODS, size=k, p=[0.3, 0.4, 0.05, 0.25]
             ),
         }
     )

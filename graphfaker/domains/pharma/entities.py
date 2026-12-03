@@ -18,6 +18,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
+from graphfaker.backends.tables import ID, SOURCE, TARGET
 from graphfaker.domains.pharma.config import AREAS, PharmaConfig
 from graphfaker.engine.run import node_pool
 from graphfaker.engine.sampling import sample_latent, sample_nodes
@@ -49,6 +50,21 @@ DRUGGABILITY = {
     "nuclear_receptor": 0.8,
     "other": 0.08,
 }
+#: The protein classification as a two-level tree, after ChEMBL's: each
+#: class a gene is assigned (the leaves above) and its parent, ``None`` at the
+#: top. Two top-level classes have no genes of their own and exist because
+#: their children need a parent.
+PROTEIN_CLASS_TREE: dict[str, str | None] = {
+    "enzyme": None,
+    "membrane_receptor": None,
+    "ion_channel": None,
+    "transporter": None,
+    "transcription_factor": None,
+    "other": None,
+    "kinase": "enzyme",
+    "gpcr": "membrane_receptor",
+    "nuclear_receptor": "transcription_factor",
+}
 #: Off-target hits per compound by its series' target class: kinase
 #: inhibitors are famously promiscuous.
 PROMISCUITY = {
@@ -69,7 +85,8 @@ MODALITY_WEIGHTS = [78, 12, 5, 3, 2]
 #: Where trial sites are, roughly by share of registered sites.
 SITE_COUNTRIES = ["US", "CN", "DE", "FR", "ES", "GB", "IT", "JP", "CA", "PL", "KR", "AU", "BR", "IN"]
 SITE_COUNTRY_WEIGHTS = [34, 12, 6, 6, 5, 5, 5, 5, 4, 4, 4, 3, 3, 4]
-SPONSOR_KINDS =["large_pharma", "biotech", "academic", "government"]
+PATHWAY_SOURCES = ["Reactome", "KEGG", "WikiPathways"]
+SPONSOR_KINDS = ["large_pharma", "biotech", "academic", "government"]
 SPONSOR_KIND_WEIGHTS = [12, 58, 25, 5]
 JOURNALS = [
     "Nature",
@@ -155,7 +172,7 @@ def schema(config: PharmaConfig) -> GraphSchema:
         count=config.num_pathways,
         id_prefix="pw",
         attributes={
-            "source": CategorySampler(values=["Reactome", "KEGG", "WikiPathways"], weights=[55, 25, 20]),
+            "source": CategorySampler(values=PATHWAY_SOURCES, weights=[55, 25, 20]),
         },
     )
     disease = NodeType(
@@ -271,6 +288,43 @@ def finish_nodes(
         ))).alias("name")
     )
     return tables
+
+
+def concepts(
+    tables: dict[str, pl.DataFrame], config: PharmaConfig
+) -> tuple[dict[str, pl.DataFrame], dict[str, pl.DataFrame]]:
+    """The taxonomies as nodes: therapeutic areas and protein classes.
+
+    Deterministic, with no draws, so adding them moved nothing else in a
+    seeded run. A disease's area and a gene's protein class are attributes
+    as well as edges: the attribute is for a table, the edge is for a graph
+    algorithm and for the ontology export.
+    """
+    areas = pl.DataFrame({ID: [f"ta_{g}" for g in range(config.areas)], "name": AREAS[: config.areas]})
+    names = list(PROTEIN_CLASS_TREE)
+    classes = pl.DataFrame(
+        {
+            ID: [f"pc_{n}" for n in names],
+            "name": names,
+            "level": [1 if PROTEIN_CLASS_TREE[n] is None else 2 for n in names],
+        }
+    )
+    area_id = {name: f"ta_{g}" for g, name in enumerate(AREAS[: config.areas])}
+    disease = tables["Disease"]
+    gene = tables["Gene"]
+    edges = {
+        "IN_AREA": pl.DataFrame(
+            {SOURCE: disease[ID], TARGET: disease["therapeutic_area"].replace_strict(area_id)}
+        ),
+        "HAS_PROTEIN_CLASS": pl.DataFrame({SOURCE: gene[ID], TARGET: "pc_" + gene["protein_class"]}),
+        "IS_A": pl.DataFrame(
+            {
+                SOURCE: [f"pc_{c}" for c, parent in PROTEIN_CLASS_TREE.items() if parent],
+                TARGET: [f"pc_{parent}" for parent in PROTEIN_CLASS_TREE.values() if parent],
+            }
+        ),
+    }
+    return {"TherapeuticArea": areas, "ProteinClass": classes}, edges
 
 
 def gene_symbols(rng: np.random.Generator, n: int) -> list[str]:

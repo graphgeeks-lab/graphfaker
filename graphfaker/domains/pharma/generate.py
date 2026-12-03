@@ -24,6 +24,9 @@ EDGE_ORDER = (
     "PARTICIPATES_IN",
     "INTERACTS_WITH",
     "SUBCLASS_OF",
+    "IN_AREA",
+    "HAS_PROTEIN_CLASS",
+    "IS_A",
     "ASSOCIATED_WITH",
     "TARGETS",
     "DEVELOPS",
@@ -103,6 +106,8 @@ def generate(
     tables["Compound"] = pipe.compounds
     tables["Trial"] = pipe.trials
     tables["Publication"] = publications
+    concept_nodes, concept_edges = entities.concepts(tables, config)
+    tables.update(concept_nodes)
 
     logger.info(
         "pharma: %d genes, %d diseases, %d mechanisms (%d causal), %d observed and %d hidden associations, %d trials",
@@ -119,6 +124,7 @@ def generate(
         "PARTICIPATES_IN": participates,
         "INTERACTS_WITH": ppi,
         "SUBCLASS_OF": subclass,
+        **concept_edges,
         "ASSOCIATED_WITH": associated,
         **pipe.edges,
         "MENTIONS_GENE": mentions_gene,
@@ -146,7 +152,10 @@ def generate(
     # ``therapeutic_area`` is what stays on the nodes.
     for label in ("Pathway", "Disease", "Site"):
         tables[label] = tables[label].drop(entities.AREA)
-    node_order = ("Gene", "Pathway", "Disease", "Compound", "Trial", "Site", "Sponsor", "Publication")
+    node_order = (
+        "Gene", "ProteinClass", "Pathway", "Disease", "TherapeuticArea",
+        "Compound", "Trial", "Site", "Sponsor", "Publication",
+    )
     graph = GraphTables(
         nodes={k: tables[k] for k in node_order},
         edges={k: edges[k] for k in EDGE_ORDER if k in edges},

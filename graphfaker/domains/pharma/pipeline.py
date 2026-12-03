@@ -30,6 +30,8 @@ PHASE1_PASS = 0.68
 #: Sites per trial by phase: Poisson mean on top of a minimum.
 SITES_BY_PHASE = {1: (1, 1.0), 2: (2, 5.0), 3: (5, 18.0)}
 SPONSOR_SIZE = {"large_pharma": 8.0, "biotech": 1.0, "academic": 0.5, "government": 0.4}
+TRIAL_STATUSES = ["recruiting", "completed", "terminated"]
+TRIAL_OUTCOMES = ["met_primary_endpoint", "failed_efficacy", "failed_safety"]
 ACTIONS = {
     "enzyme": ["inhibitor"],
     "kinase": ["inhibitor"],

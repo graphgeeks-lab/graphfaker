@@ -89,6 +89,8 @@ register(
         ),
         generate=pharma.generate,
         options=pharma.PharmaConfig,
+        ontology=pharma.ontology,
+        check=pharma.check_ontology,
         schema=lambda **options: pharma.schema(pharma.PharmaConfig(**options)),
         schema_note=(
             "This is the entity half of the pharma domain: its node types, attribute samplers and\n"
@@ -98,6 +100,19 @@ register(
             "generating from this file gives the entities only. Use `graphfaker generate pharma`\n"
             "for the knowledge graph."
         ),
+    )
+)
+register(
+    Domain(
+        name="pharma-sources",
+        summary=(
+            "The pharma knowledge graph as it arrives: seven sources (a gene registry, an older "
+            "genome snapshot, a disease ontology, a literature miner, a chemistry database, a "
+            "pipeline tracker, a trial registry), unresolved, each naming genes, diseases, "
+            "compounds and companies its own way; the crosswalk to the true entities as ground truth."
+        ),
+        generate=pharma.generate_sources,
+        options=pharma.PharmaSourcesConfig,
     )
 )
 

@@ -37,12 +37,17 @@ This pack draws the biology first and the knowledge graph second, so the graph h
 | Site | name, country, enrollment rate, therapeutic area |
 | Sponsor | name, kind (large pharma, biotech, academic, government) |
 | Publication | year, journal, citations |
+| TherapeuticArea | name: the top of the disease classification |
+| ProteinClass | name, level: a two-level protein classification after ChEMBL's (kinase is an enzyme, GPCR a membrane receptor) |
 
 | relationship | between | attributes |
 |---|---|---|
 | `PARTICIPATES_IN` | Gene to Pathway | `is_primary` |
 | `INTERACTS_WITH` | Gene to Gene (undirected, stored once) | `confidence`, `method` |
 | `SUBCLASS_OF` | Disease to Disease | |
+| `IN_AREA` | Disease to TherapeuticArea | |
+| `HAS_PROTEIN_CLASS` | Gene to ProteinClass | |
+| `IS_A` | ProteinClass to ProteinClass | |
 | `ASSOCIATED_WITH` | Gene to Disease | `evidence_id`, `score`, `source_type`, `evidence_count`, `first_reported` |
 | `TARGETS` | Compound to Gene | `pchembl`, `action`, `is_primary` |
 | `DEVELOPS` | Sponsor to Compound | |
@@ -50,9 +55,54 @@ This pack draws the biology first and the knowledge graph second, so the graph h
 | `TREATS` | Compound to Disease | `approved` (year) |
 | `MENTIONS_GENE`, `MENTIONS_DISEASE` | Publication to Gene, Disease | |
 
-At `--scale 1.0` there are 20,000 genes, 1,500 pathways, 8,000 diseases, 100,000 compounds, about 4,500 trials and 880,000 publications, and about 2.3M relationships. It generates in about 13 seconds on a laptop. The default `0.02` is a 400-gene graph that is good for demos and tests.
+The taxonomies are nodes as well as attributes: the attribute is for a table, the edge is for a graph algorithm. At `--scale 1.0` there are 20,000 genes, 1,500 pathways, 8,000 diseases, 100,000 compounds, about 4,500 trials and 880,000 publications, and about 2.3M relationships. It generates in about 13 seconds on a laptop. The default `0.02` is a 400-gene graph that is good for demos and tests.
 
 **No attribute on any node or edge says what was planted.** There is no `is_driver` on a gene and no `causal` flag on an association.
+
+## The ontology
+
+Every label, relationship, attribute and allowed value above is declared in an ontology, [graphfaker/domains/pharma/ontology.py](https://github.com/graphgeeks-lab/graphfaker/blob/main/graphfaker/domains/pharma/ontology.py), and every generated graph is checked against it.
+
+**Classes** sit under a small upper level modelled on Biolink's:
+
+```
+NamedThing
+├── BiologicalEntity
+│   ├── Gene                      biolink:Gene              (HGNC)
+│   ├── Pathway                   biolink:Pathway           (Reactome)
+│   └── DiseaseOrPhenotype
+│       └── Disease               biolink:Disease           (MONDO)
+├── ChemicalEntity
+│   └── Compound                  ~biolink:MolecularEntity  (ChEMBL)
+├── Study
+│   └── Trial                     ~schema:MedicalTrial      (ClinicalTrials.gov)
+├── Organization
+│   ├── Site                      ~schema:MedicalOrganization (ROR)
+│   └── Sponsor                   ~schema:Organization      (ROR)
+├── InformationContentEntity
+│   └── Publication               biolink:Publication       (PubMed)
+└── Concept
+    ├── TherapeuticArea
+    └── ProteinClass
+```
+
+`~` marks a close match rather than an exact one, and the bracket is where real data of that class gets its identifiers. That is a note for whoever maps real data in, not an identifier: nothing generated carries a real HGNC or MONDO id. Treat the alignments as intended, not certified, and check them against the Biolink release you integrate with.
+
+**Relationships** declare a domain, a range and a cardinality, and where it applies, symmetry (`INTERACTS_WITH` is stored once per pair), transitivity, acyclicity and a minimum count (every gene has exactly one protein class, every compound a developer). `SUBCLASS_OF`, `IN_AREA` and `IS_A` mean `rdfs:subClassOf`. They have different names in the property graph only because each relationship type joins one pair of labels.
+
+**Attributes** declare a datatype, whether they may be null, a unit, and their allowed values or range. The enumerations are the generator's own constants, so the ontology and the data cannot drift apart.
+
+**The check** (`check_ontology(run)`, or `graphfaker ontology pharma --check DIR`) works like a SHACL shapes graph for the property graph. It checks labels, columns, datatypes, enums, ranges, nulls, id prefixes and uniqueness, endpoints, cardinality, minimum counts, symmetry and cycles. It also checks rules that a shape cannot state: a subtype is in its parent's area, an approved compound reached phase 4, every compound has exactly one primary target, a trial's sponsor developed its compound, and only finished trials have outcomes. A generated graph passes 261 checks.
+
+**The export** is OWL 2 in Turtle. `graphfaker generate pharma` writes `ontology.ttl` next to the data, with that run's diseases, therapeutic areas and protein classes written as OWL classes in their hierarchy, so the generated taxonomy opens in Protégé or loads into Neo4j with neosemantics.
+
+```bash
+graphfaker ontology pharma --out pharma.ttl            # the schema ontology alone
+graphfaker ontology pharma --format json               # the same, as JSON
+graphfaker ontology pharma --check ./kg                # validate a dataset; exit 1 on a violation
+```
+
+IRIs are minted under `urn:graphfaker:pharma:`, a URN, so the export claims no web domain.
 
 ## How it is generated
 
@@ -147,6 +197,86 @@ ORDER BY support DESC LIMIT 10
 ```
 
 Check the answers against `truth/links.parquet`.
+
+## The graph as it arrives: `pharma-sources`
+
+The graph above is the clean one: one node per gene, one name per disease, every field
+filled. A real R&D graph is assembled from many sources. AbbVie's ARCH harmonises over 200,
+and each one names the same gene, disease, compound or company its own way. `pharma-sources`
+keeps the clean graph as the hidden truth and projects it through seven sources, loaded side
+by side and unresolved, the way a demo meets production:
+
+```bash
+graphfaker generate pharma-sources --scale 0.02 --mess medium --seed 42 --out ./kg-sources
+```
+
+| source | holds | how it names things |
+|---|---|---|
+| `gene_registry` | every gene | current symbol, with previous and alias symbols listed (HGNC-like authority) |
+| `genome_db` | genes, interactions, pathway membership | an older snapshot: renamed genes often under the old symbol (Ensembl-like) |
+| `disease_ontology` | every disease, the hierarchy | name, with synonyms listed (MONDO-like) |
+| `literature_miner` | associations, paper mentions | **one node per string**: a gene written three ways is three nodes, and an alias two genes share is one |
+| `chem_db` | compounds and targets | INN from phase 3, a code name before (ChEMBL-like) |
+| `pipeline_tracker` | clinical compounds, developers, approvals | today's company names, vendor-written |
+| `trial_registry` | trials, with compound, condition, sponsor and sites | free text, in the trial's own year, so a renamed sponsor appears under its old name |
+
+Every record carries `asserted_by` and its `source_key`. Pathways, publications, protein
+classes, therapeutic areas and trials stay single reference nodes.
+
+**What is planted** (`--mess low | medium | high`): renamed genes, alias symbols, aliases
+that collide with another gene's symbol, disease synonyms, inverted names and abbreviations,
+compound code-name formats and INNs, company and site name variants, renamed sponsors,
+missing values, conflicting values and rare typos.
+
+These are declared failure modes, not a measured error model. Synthetic corruption is known
+to be far easier than real error, so use this to find out *whether* an app, a pipeline or an
+agent copes with each kind of mess, not to predict its accuracy in production.
+
+**The answer key** (`truth/`):
+- `crosswalk`: every record, the entity it stands for, how it was written and in which form;
+  an ambiguous record has a row per entity;
+- `conflicts`: every wrong value, with the true one;
+- `entities`;
+- `canonical_edges`: the clean graph's edges, to score what a resolution recovers;
+- `links`: the pack's link-prediction key.
+
+**Scoring a resolution.** `evaluate_resolution(run, clusters)` takes `record_id -> cluster`
+and reports two things:
+- per label: pairwise precision, recall and F1, entities split and false merges;
+- the share of the clean graph's compound → target → disease paths the resolved graph
+  contains. The two edges come from different sources, so this is the cross-source question
+  a demo on clean data answers and an unresolved graph doesn't.
+
+`resolution_report(run)` runs four baselines that use only what the sources show: `none`
+(sources side by side), `exact` name, `normalized` name, and `dictionary` (normalized plus
+the registry's aliases and the ontology's synonyms). At `--scale 0.02`, seed 42:
+
+| baseline | gene F1 | disease F1 | compound F1 | paths recovered (medium) | false paths (medium) | paths recovered (high) | false paths (high) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `none` | 0 | 0 | 0 | **0%** | 0 | **0%** | 0 |
+| `exact` | 0.62 | 0.32 | 0.74 | 69% | 1 | 60% | 344 |
+| `normalized` | 0.62 | 0.80 | 0.94 | 69% | 1 | 60% | 344 |
+| `dictionary` | 0.95 | 0.89 | 0.94 | 99% | 341 | 96% | 821 |
+| a perfect resolution | 1 | 1 | 1 | 100% | 1 | 98% | 438 |
+
+F1 is at `medium`. What it shows:
+
+- **Loading sources side by side answers no cross-source question.** Without resolution
+  there is no path from a compound to a disease through its target.
+- **Name normalisation fixes companies and sites, not genes.**
+  - Gene records differ by symbol history and aliases, not by spelling.
+  - The normaliser knows the site abbreviations this generator uses, so site F1 at 1.0 is
+    its ceiling, not a finding.
+- **A dictionary recovers almost every path, and invents hundreds.**
+  - Aliases that collide with another gene's symbol merge two genes.
+  - Every path through the merged node is then claimed for both.
+  - This is the trade-off a curated lookup makes, and an agent querying the graph can't see
+    it.
+- **Some mess no resolver can undo.**
+  - When the literature miner writes two genes as one string, its node stands for both. Even
+    a perfect resolution loses about 2% of paths at `high` and claims false ones.
+  - A compound's INN and its code name share no characters. 20 compounds stay split under
+    every name-based baseline, and only a crosswalk or the structure can join them.
 
 ## What it is not
 
