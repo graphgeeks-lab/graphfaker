@@ -223,6 +223,11 @@ graphfaker generate pharma-sources --scale 0.02 --mess medium --seed 42 --out ./
 Every record carries `asserted_by` and its `source_key`. Pathways, publications, protein
 classes, therapeutic areas and trials stay single reference nodes.
 
+Each source numbers its own keys, so `GR:12` in the registry and `GDB0000012` in the genome
+snapshot are unrelated, as they would be in two real databases. Record ids and row order are
+shuffled as well, so neither says which entity a record is. A test holds both: resolving by
+key numbers, ids or row positions alone does no better than chance.
+
 **What is planted** (`--mess low | medium | high`): renamed genes, alias symbols, aliases
 that collide with another gene's symbol, disease synonyms, inverted names and abbreviations,
 compound code-name formats and INNs, company and site name variants, renamed sponsors,
@@ -256,7 +261,7 @@ the registry's aliases and the ontology's synonyms). At `--scale 0.02`, seed 42:
 | `none` | 0 | 0 | 0 | **0%** | 0 | **0%** | 0 |
 | `exact` | 0.62 | 0.32 | 0.74 | 69% | 1 | 60% | 344 |
 | `normalized` | 0.62 | 0.80 | 0.94 | 69% | 1 | 60% | 344 |
-| `dictionary` | 0.95 | 0.89 | 0.94 | 99% | 341 | 96% | 821 |
+| `dictionary` | 0.94 | 0.89 | 0.94 | 99% | 393 | 98% | 406 |
 | a perfect resolution | 1 | 1 | 1 | 100% | 1 | 98% | 438 |
 
 F1 is at `medium`. What it shows:
@@ -267,7 +272,10 @@ F1 is at `medium`. What it shows:
   - Gene records differ by symbol history and aliases, not by spelling.
   - The normaliser knows the site abbreviations this generator uses, so site F1 at 1.0 is
     its ceiling, not a finding.
-- **A dictionary recovers almost every path, and invents hundreds.**
+- **A dictionary recovers almost every path, and invents hundreds.** Which gene a colliding
+  alias lands on depends on which the lookup reads first, so the false paths move with the
+  registry's row order (821 at `high` when rows ran in canonical order, 406 shuffled). The
+  count is a property of a first-come lookup, not a fixed number.
   - Aliases that collide with another gene's symbol merge two genes.
   - Every path through the merged node is then claimed for both.
   - This is the trade-off a curated lookup makes, and an agent querying the graph can't see

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import polars as pl
 import pytest
 
@@ -64,6 +66,56 @@ def test_several_records_per_entity_and_every_kind_of_mess(medium):
     assert {"current", "previous", "alias", "synonym", "variant", "code", "inn"} <= forms
     sources = set(medium.tables.nodes["Gene"][ASSERTED_BY].to_list())
     assert sources == {"gene_registry", "genome_db", "literature_miner", "chem_db"}
+
+
+def _number(text: str) -> int | None:
+    m = re.search(r"(\d+)$", text or "")
+    return int(m.group(1)) if m else None
+
+
+def _entity_index(entity: str) -> int:
+    return int(entity.rsplit("_", 1)[1])
+
+
+def test_keys_do_not_join_sources(high):
+    """Two sources' keys share no numbering. Before 1.6 the registry's ``GR:12`` and the
+    genome snapshot's ``GDB0000012`` were the same gene, so matching on digits resolved the
+    two sources perfectly, renamed genes included."""
+    numbered = re.compile(r"^(GR:|GDB|DO:|CHEM)\d+$")
+    clusters = []
+    for label in RESOLVABLE:
+        nodes = high.tables.nodes[label]
+        clusters.append(
+            pl.DataFrame({
+                "record_id": nodes["id"],
+                # Only keys a source numbered; a symbol like AWP8 also ends in digits.
+                "cluster": [f"{label}|{_number(k)}" if numbered.match(k or "") else rid
+                            for rid, k in zip(nodes["id"].to_list(), nodes["source_key"].to_list(), strict=True)],
+            })
+        )
+    gene = evaluate_resolution(high, pl.concat(clusters))["matching"].filter(pl.col("label") == "Gene").row(0, named=True)
+    # Two keys with the same number are the same gene about one time in n.
+    assert gene["precision"] < 0.05, gene
+
+
+def test_record_ids_and_row_order_say_nothing_about_the_entity(high):
+    """A record's sequence number and its row position are not its entity's index, in any
+    source, including the authorities that hold one record per entity."""
+    cw = high.truth["crosswalk"].filter(~pl.col("ambiguous"))
+    entity = dict(zip(cw["record_id"].to_list(), cw["entity"].to_list(), strict=True))
+    for label in RESOLVABLE:
+        nodes = high.tables.nodes[label]
+        for source in nodes[ASSERTED_BY].unique().to_list():
+            ids = nodes.filter(pl.col(ASSERTED_BY) == source)["id"].to_list()
+            known = [(pos, rid) for pos, rid in enumerate(ids) if rid in entity]
+            if len(known) < 20:
+                continue
+            by_id = sum(_number(rid) == _entity_index(entity[rid]) for _, rid in known) / len(known)
+            by_row = sum(pos == _entity_index(entity[rid]) for pos, rid in known) / len(known)
+            ranks = pl.DataFrame({"pos": [p for p, _ in known], "ent": [_entity_index(entity[r]) for _, r in known]})
+            rho = ranks.select(pl.corr("pos", "ent", method="spearman")).item()
+            assert by_id < 0.05 and by_row < 0.05, (label, source, by_id, by_row)
+            assert abs(rho) < 0.3, (label, source, rho)
 
 
 def test_conflicts_are_what_the_records_say(medium):

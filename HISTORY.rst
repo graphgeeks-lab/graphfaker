@@ -24,6 +24,10 @@ company and site name variants, renamed sponsors, missing and conflicting values
 sets how much. The ``crosswalk`` truth table maps every record to its entity, and ``conflicts``
 records every wrong value. ``evaluate_resolution`` scores any resolution as matching and by the
 cross-source paths it recovers, and ``resolution_report`` runs four name-based baselines.
+Keys are numbered per source and record ids and row order are shuffled. In the first draft, the
+registry's and the genome snapshot's keys shared a numbering, so matching on digits joined the two
+sources perfectly, renamed genes included, and an authority record's id was its entity's index.
+``tests/test_pharma_sources.py`` now fails if keys, ids or row positions resolve anything.
 
 **Ontologies.** ``graphfaker.schema.ontology`` declares what a domain's graph means: classes under an
 upper level, relationships with domain, range, cardinality, symmetry, transitivity and acyclicity,

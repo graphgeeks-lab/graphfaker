@@ -368,6 +368,30 @@ class _Records:
                     self.conflicts.append({"record": rid, "attribute": field, "written": str(wrong), "true": str(true)})
         return out
 
+    def shuffle(self, rng: np.random.Generator) -> dict[str, str]:
+        """Renumber every record in a random order and sort each table by the new number.
+
+        Records are created source by source in canonical order, so their sequence numbers
+        and their row positions both said which entity they were (``gene_registry:gene:0``
+        was ``gene_0``). Returns the old id -> new id map, for the edges.
+        """
+        relabel: dict[str, str] = {}
+        for label, rows in self.rows.items():
+            order = rng.permutation(len(rows))
+            for row, n in zip(rows, order.tolist(), strict=True):
+                new = f"{row[ASSERTED_BY]}:{label.lower()}:{n}"
+                relabel[row[ID]] = new
+                row[ID] = new
+            self.rows[label] = [rows[i] for i in np.argsort(order)]
+        self.index = {k: relabel[v] for k, v in self.index.items()}
+        self.entities = defaultdict(dict, {relabel[k]: v for k, v in self.entities.items()})
+        self.written = {relabel[k]: v for k, v in self.written.items()}
+        self.label_of = {relabel[k]: v for k, v in self.label_of.items()}
+        self.source_of = {relabel[k]: v for k, v in self.source_of.items()}
+        for c in self.conflicts:
+            c["record"] = relabel[c["record"]]
+        return relabel
+
     def crosswalk(self) -> pl.DataFrame:
         rows = []
         for rid, ents in self.entities.items():
@@ -436,6 +460,15 @@ def generate_sources(
     mess = config.mess_profile
     clean = generate_clean(PharmaConfig(**config.model_dump(exclude={"mess"})), seed=seed, workers=workers)
     rng = np.random.default_rng(None if seed is None else [int(seed), 1729])
+    # Keys and record ids come from a stream of their own, so numbering them took no draw
+    # from the mess above. Each source numbers its own keys: numbers taken from the canonical
+    # order let a resolver join the registry and the genome snapshot by the digits alone,
+    # renamed genes included, which no two real databases allow.
+    key_rng = np.random.default_rng(None if seed is None else [int(seed), 1729, 2])
+
+    def numbering(n: int) -> list[int]:
+        return (key_rng.permutation(n) + 1).tolist()
+
     t, e = clean.tables.nodes, clean.tables.edges
     names = _Names(rng, t, mess, (config.first_year, config.last_year))
     rec = _Records(rng, mess)
@@ -456,10 +489,11 @@ def generate_sources(
 
     # 1. gene_registry: the authority. Every gene, its current symbol, its history.
     reg: dict[str, str] = {}
+    gr_key = numbering(len(names.gene_ids))
     for i, gid in enumerate(names.gene_ids):
         g = gene_rows[gid]
         reg[gid] = rec.get(
-            "gene_registry", "Gene", f"GR:{i + 1}", gid, names.symbol[gid], "current",
+            "gene_registry", "Gene", f"GR:{gr_key[i]}", gid, names.symbol[gid], "current",
             {"previous_symbols": "|".join(names.previous[gid]) or None,
              "alias_symbols": "|".join(names.aliases[gid]) or None,
              "protein_class": g["protein_class"], "chromosome": g["chromosome"]},
@@ -469,6 +503,7 @@ def generate_sources(
 
     # 2. genome_db: an older snapshot. Most genes; renamed ones often under the old symbol.
     gdb: dict[str, str] = {}
+    gdb_key = numbering(len(names.gene_ids))
     for i, gid in enumerate(names.gene_ids):
         if rng.random() > 0.95:
             continue
@@ -478,7 +513,7 @@ def generate_sources(
         else:
             written, form = names.symbol[gid], "current"
         gdb[gid] = rec.get(
-            "genome_db", "Gene", f"GDB{i + 1:07d}", gid, written, form,
+            "genome_db", "Gene", f"GDB{gdb_key[i]:07d}", gid, written, form,
             {"chromosome": g["chromosome"], "length_kb": g["length_kb"]},
             {"chromosome": chromosomes, "length_kb": [round(x, 1) for x in rng.uniform(1, 200, 20)]},
         )  # fmt: skip
@@ -491,9 +526,10 @@ def generate_sources(
 
     # 3. disease_ontology: every disease, its synonyms, the hierarchy.
     dont: dict[str, str] = {}
+    do_key = numbering(len(names.disease_name))
     for i, did in enumerate(names.disease_name):
         dont[did] = rec.get(
-            "disease_ontology", "Disease", f"DO:{i + 1:06d}", did, names.disease_name[did], "current",
+            "disease_ontology", "Disease", f"DO:{do_key[i]:06d}", did, names.disease_name[did], "current",
             {"synonyms": "|".join(names.synonyms[did]) or None,
              "therapeutic_area": dis_rows[did]["therapeutic_area"]},
             {"therapeutic_area": areas},
@@ -529,12 +565,13 @@ def generate_sources(
 
     # 5. chem_db: every compound; targets named by their current symbol.
     chem: dict[str, str] = {}
+    chem_key = numbering(len(names.code))
     for i, cid in enumerate(names.code):
         c = cpd_rows[cid]
         inn = names.inn.get(cid)
         written, form = (inn, "inn") if inn and names.phase[cid] >= 3 else (names.code[cid], "current")
         chem[cid] = rec.get(
-            "chem_db", "Compound", f"CHEM{i + 1:07d}", cid, written, form,
+            "chem_db", "Compound", f"CHEM{chem_key[i]:07d}", cid, written, form,
             {"modality": c["modality"], "molecular_weight": c["molecular_weight"], "logp": c["logp"]},
             {"molecular_weight": [round(x, 1) for x in rng.uniform(150, 900, 20)],
              "logp": [round(x, 2) for x in rng.uniform(-2, 7, 20)]},
@@ -646,11 +683,18 @@ def generate_sources(
             pl.Series(TARGET, [fn(a, b) for a, b in zip(f[SOURCE].to_list(), f[TARGET].to_list(), strict=True)])
         ), "trial_registry")  # fmt: skip
 
-    # Assemble. Reference data passes through as single nodes.
+    # Assemble. Reference data passes through as single nodes; record ids are renumbered so
+    # neither an id nor a row position says which entity a record is.
+    relabel = rec.shuffle(key_rng)
     nodes = {label: pl.DataFrame(rec.rows[label], infer_schema_length=None) for label in RESOLVABLE}
     for label in ("Pathway", "ProteinClass", "TherapeuticArea", "Trial", "Publication"):
         nodes[label] = t[label].with_columns(pl.lit("reference").alias(ASSERTED_BY))
-    graph_edges = {rel: pl.concat(parts, how="diagonal_relaxed") for rel, parts in out_edges.items()}
+    graph_edges = {
+        rel: pl.concat(parts, how="diagonal_relaxed").with_columns(
+            pl.col(SOURCE).replace(relabel), pl.col(TARGET).replace(relabel)
+        )
+        for rel, parts in out_edges.items()
+    }
     graph = GraphTables(nodes=nodes, edges=graph_edges)
 
     resolvable_edges = ("ASSOCIATED_WITH", "TARGETS", "DEVELOPS", "TREATS", "TESTS", "STUDIES",
