@@ -122,3 +122,15 @@ Decisions are recorded here, and committed, before the run they govern.
   world of similar size (500,000 accounts, 4.49M transactions; no real data) peaked at 10.5 GB.
   If the full run fails for memory, and only then, rerun once with `--limit-rows 2500000` (the
   earliest 2.5M transactions) and report it as a time window. No other window is tried.
+- **2026-12-10, HI-Small observed** on the full file as decided (no fallback: peak memory
+  11.9 GB, 1 h 21 min). Prevalence 0.0123, 1,272 test positives; profile own 0.54,
+  neighbourhood 0.74, inside the range the worlds cover. At the matched hardness (high):
+  AUC 8 agree / 0 disagree / 0 unresolved, cost 6 / 0 / 0. Across all three hardness levels and
+  both metrics, 60 decided pairs agree and 1 disagrees (GraphSAGE against the neighbourhood
+  logistic arm, AUC, low hardness). The edge GNN ranks first on both metrics, as predicted.
+  AMLworld is itself simulated, so this is agreement with another generator, not with reality.
+
+  Read together: where the real data looks like the worlds (own features weak, graph
+  informative: Elliptic `local`, HI-Small) every decided prediction at the matched hardness
+  held, 22 of 22. Where it does not (Elliptic `all`, own-feature AUC 0.85) the cost predictions
+  failed. `compare_s001.md` has all three tables.

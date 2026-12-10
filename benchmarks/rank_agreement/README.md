@@ -30,3 +30,5 @@ Observations, each run only against the committed predictions:
   with all features, seeds 1 to 3, run against `predictions_s001.json` (hash embedded).
 - `compare_elliptic.json`, `compare_elliptic.md`: their comparison. docs/rank-agreement.md
   (Run log) has the reading and the HI-Small decision.
+- `observed_ibm_hi_small.json`: AMLworld HI-Small, full file, seeds 1 to 3.
+- `compare_s001.json`, `compare_s001.md`: all three observations against `predictions_s001.json`.
