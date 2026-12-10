@@ -5,6 +5,24 @@ History
 Unreleased
 ----------
 
+**A pre-registered rank-agreement study** (``examples/rank_agreement_study.py``): do GraphFaker
+worlds order detection methods the way public labelled data does? ``predict`` runs six arms
+(logistic and MLP on own features; the same with hand-built neighbourhood features; a
+direction-aware GraphSAGE; an edge-aware GINE) on banks at each hardness and seals the pairwise
+predictions with a SHA-256. ``observe`` refuses to run without them and uses the same training and
+pricing code on Elliptic (local or all features) or an AMLworld transactions file. ``compare``
+gives agree, disagree, unresolved or no prediction per pair, per metric (AUC and priced cost), at
+each hardness and at the one whose single-feature profile is nearest. ``graphfaker.evaluation``
+holds the shared node-task format, the readers and the statistics, without torch. See
+``docs/rank-agreement.md``.
+
+A ``calibrate`` step checks the shared-format arms against the paper's heterogeneous ones on the
+same banks, GraphFaker only, and ``predict --calibration`` embeds it by hash. It changed the edge
+GNN: with plain sum aggregation it collapsed on merchants receiving thousands of payments, and
+mean aggregation reversed the paper's edge-GNN-over-GraphSAGE cost order at high hardness. Sum
+with LayerNorm reverses it nowhere (``benchmarks/rank_agreement/calibration_s0002.json``). Every
+step defaults to 4 torch threads: the default of every core was 7x slower on 5,000 accounts.
+
 **A pharma R&D knowledge graph domain** (``graphfaker generate pharma``). Genes, pathways,
 diseases, compounds, trials, sites, sponsors and publications, drawn biology-first: hub genes,
 pathway modules, a disease ontology per therapeutic area, and a drug pipeline whose trial outcomes

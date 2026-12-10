@@ -1,0 +1,1866 @@
+{
+ "kind": "calibration",
+ "created_at": "2026-12-09T23:58:36+00:00",
+ "graphfaker_version": "1.5.1",
+ "git_commit": "7ee2d71837d25b227aa63a64307a4b42398bed92",
+ "protocol": {
+  "arms": [
+   "logistic",
+   "mlp",
+   "logistic_nbr",
+   "mlp_nbr",
+   "graphsage",
+   "edge_gnn"
+  ],
+  "miss_cost": 20.0,
+  "epochs": 80,
+  "hidden": 64,
+  "miss_costs": [
+   5.0,
+   10.0,
+   20.0,
+   50.0,
+   100.0
+  ],
+  "edge_gnn": {
+   "aggr": "add",
+   "norm": true
+  }
+ },
+ "worlds": {
+  "scale": 0.002,
+  "seeds": "1,2",
+  "patterns_per_20k": 2.0
+ },
+ "variants": {
+  "sum": {
+   "aggr": "add",
+   "norm": false
+  },
+  "mean": {
+   "aggr": "mean",
+   "norm": false
+  },
+  "sum_ln": {
+   "aggr": "add",
+   "norm": true
+  },
+  "mean_ln": {
+   "aggr": "mean",
+   "norm": true
+  }
+ },
+ "summary": {
+  "medium": {
+   "values": {
+    "paper_graphsage": {
+     "auc": [
+      0.8064093919803276,
+      0.774617091755857
+     ],
+     "cost_ratio": [
+      0.9789473684210527,
+      0.7195652173913043
+     ]
+    },
+    "paper_edge_gnn_nomemo": {
+     "auc": [
+      0.8312510741813086,
+      0.9157547200752152
+     ],
+     "cost_ratio": [
+      0.6026315789473684,
+      0.4217391304347826
+     ]
+    },
+    "shared_graphsage": {
+     "auc": [
+      0.8388265312867701,
+      0.7904144482950881
+     ],
+     "cost_ratio": [
+      0.8526315789473684,
+      0.7434782608695653
+     ]
+    },
+    "shared_edge_sum": {
+     "auc": [
+      0.7493753222543925,
+      0.7939565545364105
+     ],
+     "cost_ratio": [
+      0.6973684210526315,
+      0.6565217391304348
+     ]
+    },
+    "shared_edge_mean": {
+     "auc": [
+      0.8605216885469137,
+      0.9390079916038963
+     ],
+     "cost_ratio": [
+      0.6973684210526315,
+      0.5195652173913043
+     ]
+    },
+    "shared_edge_sum_ln": {
+     "auc": [
+      0.919578524306244,
+      0.9602168993451475
+     ],
+     "cost_ratio": [
+      0.5,
+      0.3760869565217391
+     ]
+    },
+    "shared_edge_mean_ln": {
+     "auc": [
+      0.8530784383717395,
+      0.9322626843480447
+     ],
+     "cost_ratio": [
+      0.6736842105263158,
+      0.7065217391304348
+     ]
+    }
+   },
+   "pairs": {
+    "auc": {
+     "paper_edge_gnn_nomemo|paper_graphsage": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_mean": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_mean_ln": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_sum": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "paper_edge_gnn_nomemo|shared_graphsage": "tie",
+     "paper_graphsage|shared_edge_mean": "shared_edge_mean",
+     "paper_graphsage|shared_edge_mean_ln": "shared_edge_mean_ln",
+     "paper_graphsage|shared_edge_sum": "tie",
+     "paper_graphsage|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "paper_graphsage|shared_graphsage": "tie",
+     "shared_edge_mean|shared_edge_mean_ln": "tie",
+     "shared_edge_mean|shared_edge_sum": "shared_edge_mean",
+     "shared_edge_mean|shared_edge_sum_ln": "tie",
+     "shared_edge_mean|shared_graphsage": "shared_edge_mean",
+     "shared_edge_mean_ln|shared_edge_sum": "shared_edge_mean_ln",
+     "shared_edge_mean_ln|shared_edge_sum_ln": "tie",
+     "shared_edge_mean_ln|shared_graphsage": "shared_edge_mean_ln",
+     "shared_edge_sum|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "shared_edge_sum|shared_graphsage": "tie",
+     "shared_edge_sum_ln|shared_graphsage": "shared_edge_sum_ln"
+    },
+    "cost_ratio": {
+     "paper_edge_gnn_nomemo|paper_graphsage": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_mean": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_mean_ln": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_sum": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_sum_ln": "tie",
+     "paper_edge_gnn_nomemo|shared_graphsage": "paper_edge_gnn_nomemo",
+     "paper_graphsage|shared_edge_mean": "shared_edge_mean",
+     "paper_graphsage|shared_edge_mean_ln": "shared_edge_mean_ln",
+     "paper_graphsage|shared_edge_sum": "shared_edge_sum",
+     "paper_graphsage|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "paper_graphsage|shared_graphsage": "tie",
+     "shared_edge_mean|shared_edge_mean_ln": "tie",
+     "shared_edge_mean|shared_edge_sum": "tie",
+     "shared_edge_mean|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "shared_edge_mean|shared_graphsage": "shared_edge_mean",
+     "shared_edge_mean_ln|shared_edge_sum": "tie",
+     "shared_edge_mean_ln|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "shared_edge_mean_ln|shared_graphsage": "shared_edge_mean_ln",
+     "shared_edge_sum|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "shared_edge_sum|shared_graphsage": "shared_edge_sum",
+     "shared_edge_sum_ln|shared_graphsage": "shared_edge_sum_ln"
+    }
+   }
+  },
+  "high": {
+   "values": {
+    "paper_graphsage": {
+     "auc": [
+      0.6865582373483051,
+      0.8093447007689735
+     ],
+     "cost_ratio": [
+      0.9230769230769231,
+      0.9791666666666666
+     ]
+    },
+    "paper_edge_gnn_nomemo": {
+     "auc": [
+      0.7512299589049025,
+      0.9732739886325644
+     ],
+     "cost_ratio": [
+      0.8730769230769231,
+      0.9
+     ]
+    },
+    "shared_graphsage": {
+     "auc": [
+      0.824352221643418,
+      0.8968363423604147
+     ],
+     "cost_ratio": [
+      0.8153846153846154,
+      0.8291666666666667
+     ]
+    },
+    "shared_edge_sum": {
+     "auc": [
+      0.7285408346356427,
+      0.907221664994985
+     ],
+     "cost_ratio": [
+      0.95,
+      1.0
+     ]
+    },
+    "shared_edge_mean": {
+     "auc": [
+      0.8475236827381297,
+      0.8534770979605483
+     ],
+     "cost_ratio": [
+      0.9846153846153847,
+      1.0041666666666667
+     ]
+    },
+    "shared_edge_sum_ln": {
+     "auc": [
+      0.8295035789392449,
+      0.9280758943497158
+     ],
+     "cost_ratio": [
+      1.0038461538461538,
+      0.6541666666666667
+     ]
+    },
+    "shared_edge_mean_ln": {
+     "auc": [
+      0.8067758677239488,
+      0.8823971915747242
+     ],
+     "cost_ratio": [
+      0.8846153846153846,
+      0.8958333333333334
+     ]
+    }
+   },
+   "pairs": {
+    "auc": {
+     "paper_edge_gnn_nomemo|paper_graphsage": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_mean": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_mean_ln": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_sum": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_sum_ln": "tie",
+     "paper_edge_gnn_nomemo|shared_graphsage": "tie",
+     "paper_graphsage|shared_edge_mean": "shared_edge_mean",
+     "paper_graphsage|shared_edge_mean_ln": "tie",
+     "paper_graphsage|shared_edge_sum": "tie",
+     "paper_graphsage|shared_edge_sum_ln": "shared_edge_sum_ln",
+     "paper_graphsage|shared_graphsage": "shared_graphsage",
+     "shared_edge_mean|shared_edge_mean_ln": "tie",
+     "shared_edge_mean|shared_edge_sum": "tie",
+     "shared_edge_mean|shared_edge_sum_ln": "tie",
+     "shared_edge_mean|shared_graphsage": "tie",
+     "shared_edge_mean_ln|shared_edge_sum": "tie",
+     "shared_edge_mean_ln|shared_edge_sum_ln": "tie",
+     "shared_edge_mean_ln|shared_graphsage": "tie",
+     "shared_edge_sum|shared_edge_sum_ln": "tie",
+     "shared_edge_sum|shared_graphsage": "tie",
+     "shared_edge_sum_ln|shared_graphsage": "tie"
+    },
+    "cost_ratio": {
+     "paper_edge_gnn_nomemo|paper_graphsage": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_mean": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_mean_ln": "tie",
+     "paper_edge_gnn_nomemo|shared_edge_sum": "paper_edge_gnn_nomemo",
+     "paper_edge_gnn_nomemo|shared_edge_sum_ln": "tie",
+     "paper_edge_gnn_nomemo|shared_graphsage": "shared_graphsage",
+     "paper_graphsage|shared_edge_mean": "paper_graphsage",
+     "paper_graphsage|shared_edge_mean_ln": "shared_edge_mean_ln",
+     "paper_graphsage|shared_edge_sum": "tie",
+     "paper_graphsage|shared_edge_sum_ln": "tie",
+     "paper_graphsage|shared_graphsage": "shared_graphsage",
+     "shared_edge_mean|shared_edge_mean_ln": "shared_edge_mean_ln",
+     "shared_edge_mean|shared_edge_sum": "tie",
+     "shared_edge_mean|shared_edge_sum_ln": "tie",
+     "shared_edge_mean|shared_graphsage": "shared_graphsage",
+     "shared_edge_mean_ln|shared_edge_sum": "shared_edge_mean_ln",
+     "shared_edge_mean_ln|shared_edge_sum_ln": "tie",
+     "shared_edge_mean_ln|shared_graphsage": "shared_graphsage",
+     "shared_edge_sum|shared_edge_sum_ln": "tie",
+     "shared_edge_sum|shared_graphsage": "shared_graphsage",
+     "shared_edge_sum_ln|shared_graphsage": "tie"
+    }
+   }
+  }
+ },
+ "rows": [
+  {
+   "scale": 0.002,
+   "hardness": "medium",
+   "seed": 1,
+   "accounts": 20000,
+   "fraud_accounts": 98,
+   "test_fraud": 19,
+   "model": "graphsage",
+   "auc": 0.8064093919803276,
+   "ap": 0.0751820992357171,
+   "seconds": 20.0,
+   "threshold": 0.8283445902168778,
+   "missed": 16,
+   "false_alerts": 52,
+   "cost": 372.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9689712321758274,
+     "missed": 18,
+     "false_alerts": 8,
+     "cost": 98.0
+    },
+    "10.0": {
+     "threshold": 0.8283445902168778,
+     "missed": 16,
+     "false_alerts": 52,
+     "cost": 212.0
+    },
+    "20.0": {
+     "threshold": 0.8283445902168778,
+     "missed": 16,
+     "false_alerts": 52,
+     "cost": 372.0
+    },
+    "50.0": {
+     "threshold": 0.8283445902168778,
+     "missed": 16,
+     "false_alerts": 52,
+     "cost": 852.0
+    },
+    "100.0": {
+     "threshold": 0.09473847810178991,
+     "missed": 6,
+     "false_alerts": 921,
+     "cost": 1521.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "paper_graphsage",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "scale": 0.002,
+   "hardness": "medium",
+   "seed": 1,
+   "accounts": 20000,
+   "fraud_accounts": 98,
+   "test_fraud": 19,
+   "model": "edge_gnn_nomemo",
+   "auc": 0.8312510741813086,
+   "ap": 0.2209716435937753,
+   "seconds": 39.5,
+   "threshold": 0.9357813726365567,
+   "missed": 6,
+   "false_alerts": 109,
+   "cost": 229.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9999664267897606,
+     "missed": 13,
+     "false_alerts": 9,
+     "cost": 74.0
+    },
+    "10.0": {
+     "threshold": 0.9980901849269868,
+     "missed": 11,
+     "false_alerts": 32,
+     "cost": 142.0
+    },
+    "20.0": {
+     "threshold": 0.9357813726365567,
+     "missed": 6,
+     "false_alerts": 109,
+     "cost": 229.0
+    },
+    "50.0": {
+     "threshold": 0.7015544667840005,
+     "missed": 6,
+     "false_alerts": 288,
+     "cost": 588.0
+    },
+    "100.0": {
+     "threshold": 0.7015544667840005,
+     "missed": 6,
+     "false_alerts": 288,
+     "cost": 888.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "paper_edge_gnn_nomemo",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 1,
+   "model": "graphsage",
+   "auc": 0.8388265312867701,
+   "ap": 0.14901325131225326,
+   "seconds": 5.9,
+   "threshold": 0.8093298411369321,
+   "missed": 11,
+   "false_alerts": 104,
+   "cost": 324.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9717643666267395,
+     "missed": 15,
+     "false_alerts": 12,
+     "cost": 87.0
+    },
+    "10.0": {
+     "threshold": 0.9597497323155403,
+     "missed": 13,
+     "false_alerts": 19,
+     "cost": 149.0
+    },
+    "20.0": {
+     "threshold": 0.8093298411369321,
+     "missed": 11,
+     "false_alerts": 104,
+     "cost": 324.0
+    },
+    "50.0": {
+     "threshold": 0.6845569841563705,
+     "missed": 10,
+     "false_alerts": 210,
+     "cost": 710.0
+    },
+    "100.0": {
+     "threshold": 0.6845569841563705,
+     "missed": 10,
+     "false_alerts": 210,
+     "cost": 1210.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "shared_graphsage",
+   "hardness": "medium",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.7493753222543925,
+   "ap": 0.24840407560188665,
+   "seconds": 41.2,
+   "threshold": 0.8273152294754982,
+   "missed": 11,
+   "false_alerts": 45,
+   "cost": 265.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9459314471483232,
+     "missed": 13,
+     "false_alerts": 12,
+     "cost": 77.0
+    },
+    "10.0": {
+     "threshold": 0.9459314471483232,
+     "missed": 13,
+     "false_alerts": 12,
+     "cost": 142.0
+    },
+    "20.0": {
+     "threshold": 0.8273152294754982,
+     "missed": 11,
+     "false_alerts": 45,
+     "cost": 265.0
+    },
+    "50.0": {
+     "threshold": 0.7754639849066735,
+     "missed": 9,
+     "false_alerts": 76,
+     "cost": 526.0
+    },
+    "100.0": {
+     "threshold": 0.7754639849066735,
+     "missed": 9,
+     "false_alerts": 76,
+     "cost": 976.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "shared_edge_sum",
+   "hardness": "medium",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.8605216885469137,
+   "ap": 0.34790006795235084,
+   "seconds": 25.8,
+   "threshold": 0.9558541209995749,
+   "missed": 10,
+   "false_alerts": 65,
+   "cost": 265.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.995527502000332,
+     "missed": 11,
+     "false_alerts": 10,
+     "cost": 65.0
+    },
+    "10.0": {
+     "threshold": 0.9917230826616288,
+     "missed": 10,
+     "false_alerts": 16,
+     "cost": 116.0
+    },
+    "20.0": {
+     "threshold": 0.9558541209995749,
+     "missed": 10,
+     "false_alerts": 65,
+     "cost": 265.0
+    },
+    "50.0": {
+     "threshold": 0.9558541209995749,
+     "missed": 10,
+     "false_alerts": 65,
+     "cost": 565.0
+    },
+    "100.0": {
+     "threshold": 0.6942859387397767,
+     "missed": 6,
+     "false_alerts": 333,
+     "cost": 933.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "shared_edge_mean",
+   "hardness": "medium",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.919578524306244,
+   "ap": 0.5060502444298405,
+   "seconds": 42.0,
+   "threshold": 0.9020628470182411,
+   "missed": 8,
+   "false_alerts": 30,
+   "cost": 190.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9640247949957851,
+     "missed": 9,
+     "false_alerts": 5,
+     "cost": 50.0
+    },
+    "10.0": {
+     "threshold": 0.9020628470182411,
+     "missed": 8,
+     "false_alerts": 30,
+     "cost": 110.0
+    },
+    "20.0": {
+     "threshold": 0.9020628470182411,
+     "missed": 8,
+     "false_alerts": 30,
+     "cost": 190.0
+    },
+    "50.0": {
+     "threshold": 0.9020628470182411,
+     "missed": 8,
+     "false_alerts": 30,
+     "cost": 430.0
+    },
+    "100.0": {
+     "threshold": 0.9020628470182411,
+     "missed": 8,
+     "false_alerts": 30,
+     "cost": 830.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "shared_edge_sum_ln",
+   "hardness": "medium",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.8530784383717395,
+   "ap": 0.24196507530601508,
+   "seconds": 38.7,
+   "threshold": 0.9065256913006307,
+   "missed": 12,
+   "false_alerts": 16,
+   "cost": 256.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9065256913006307,
+     "missed": 12,
+     "false_alerts": 16,
+     "cost": 76.0
+    },
+    "10.0": {
+     "threshold": 0.9065256913006307,
+     "missed": 12,
+     "false_alerts": 16,
+     "cost": 136.0
+    },
+    "20.0": {
+     "threshold": 0.9065256913006307,
+     "missed": 12,
+     "false_alerts": 16,
+     "cost": 256.0
+    },
+    "50.0": {
+     "threshold": 0.7999268507957459,
+     "missed": 8,
+     "false_alerts": 248,
+     "cost": 648.0
+    },
+    "100.0": {
+     "threshold": 0.7999268507957459,
+     "missed": 8,
+     "false_alerts": 248,
+     "cost": 1048.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 95.0,
+    "10.0": 190.0,
+    "20.0": 380.0,
+    "50.0": 950.0,
+    "100.0": 1900.0
+   },
+   "arm": "shared_edge_mean_ln",
+   "hardness": "medium",
+   "max_in_degree": 4379,
+   "p99_in_degree": 166.0
+  },
+  {
+   "scale": 0.002,
+   "hardness": "medium",
+   "seed": 2,
+   "accounts": 20000,
+   "fraud_accounts": 112,
+   "test_fraud": 23,
+   "model": "graphsage",
+   "auc": 0.774617091755857,
+   "ap": 0.30199877215363435,
+   "seconds": 30.1,
+   "threshold": 0.7786313064396392,
+   "missed": 15,
+   "false_alerts": 31,
+   "cost": 331.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9527888093888761,
+     "missed": 17,
+     "false_alerts": 2,
+     "cost": 87.0
+    },
+    "10.0": {
+     "threshold": 0.7786313064396392,
+     "missed": 15,
+     "false_alerts": 31,
+     "cost": 181.0
+    },
+    "20.0": {
+     "threshold": 0.7786313064396392,
+     "missed": 15,
+     "false_alerts": 31,
+     "cost": 331.0
+    },
+    "50.0": {
+     "threshold": 0.7786313064396392,
+     "missed": 15,
+     "false_alerts": 31,
+     "cost": 781.0
+    },
+    "100.0": {
+     "threshold": 0.15080644339323043,
+     "missed": 10,
+     "false_alerts": 564,
+     "cost": 1564.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "paper_graphsage",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "scale": 0.002,
+   "hardness": "medium",
+   "seed": 2,
+   "accounts": 20000,
+   "fraud_accounts": 112,
+   "test_fraud": 23,
+   "model": "edge_gnn_nomemo",
+   "auc": 0.9157547200752152,
+   "ap": 0.3210209468257989,
+   "seconds": 74.6,
+   "threshold": 0.1137304311618209,
+   "missed": 5,
+   "false_alerts": 94,
+   "cost": 194.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.5778412848711001,
+     "missed": 10,
+     "false_alerts": 30,
+     "cost": 80.0
+    },
+    "10.0": {
+     "threshold": 0.27007085010409354,
+     "missed": 8,
+     "false_alerts": 52,
+     "cost": 132.0
+    },
+    "20.0": {
+     "threshold": 0.1137304311618209,
+     "missed": 5,
+     "false_alerts": 94,
+     "cost": 194.0
+    },
+    "50.0": {
+     "threshold": 0.1137304311618209,
+     "missed": 5,
+     "false_alerts": 94,
+     "cost": 344.0
+    },
+    "100.0": {
+     "threshold": 0.012848184264730656,
+     "missed": 3,
+     "false_alerts": 397,
+     "cost": 697.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "paper_edge_gnn_nomemo",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 2,
+   "model": "graphsage",
+   "auc": 0.7904144482950881,
+   "ap": 0.23420481312708522,
+   "seconds": 19.5,
+   "threshold": 0.8757434085011483,
+   "missed": 16,
+   "false_alerts": 22,
+   "cost": 342.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9655988639593126,
+     "missed": 19,
+     "false_alerts": 10,
+     "cost": 105.0
+    },
+    "10.0": {
+     "threshold": 0.8757434085011483,
+     "missed": 16,
+     "false_alerts": 22,
+     "cost": 182.0
+    },
+    "20.0": {
+     "threshold": 0.8757434085011483,
+     "missed": 16,
+     "false_alerts": 22,
+     "cost": 342.0
+    },
+    "50.0": {
+     "threshold": 0.7084227299690249,
+     "missed": 14,
+     "false_alerts": 87,
+     "cost": 787.0
+    },
+    "100.0": {
+     "threshold": 0.27995017901062974,
+     "missed": 10,
+     "false_alerts": 676,
+     "cost": 1676.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "shared_graphsage",
+   "hardness": "medium",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.7939565545364105,
+   "ap": 0.2339280373215734,
+   "seconds": 45.5,
+   "threshold": 0.9362719103693964,
+   "missed": 13,
+   "false_alerts": 42,
+   "cost": 302.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9584266836941244,
+     "missed": 16,
+     "false_alerts": 31,
+     "cost": 111.0
+    },
+    "10.0": {
+     "threshold": 0.9584266836941244,
+     "missed": 16,
+     "false_alerts": 31,
+     "cost": 191.0
+    },
+    "20.0": {
+     "threshold": 0.9362719103693964,
+     "missed": 13,
+     "false_alerts": 42,
+     "cost": 302.0
+    },
+    "50.0": {
+     "threshold": 0.7275214935839176,
+     "missed": 9,
+     "false_alerts": 164,
+     "cost": 614.0
+    },
+    "100.0": {
+     "threshold": 0.5807142584025863,
+     "missed": 9,
+     "false_alerts": 267,
+     "cost": 1167.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "shared_edge_sum",
+   "hardness": "medium",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.9390079916038963,
+   "ap": 0.50891640408477,
+   "seconds": 31.8,
+   "threshold": 0.9785860478878017,
+   "missed": 11,
+   "false_alerts": 19,
+   "cost": 239.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9999246999621392,
+     "missed": 15,
+     "false_alerts": 3,
+     "cost": 78.0
+    },
+    "10.0": {
+     "threshold": 0.9785860478878017,
+     "missed": 11,
+     "false_alerts": 19,
+     "cost": 129.0
+    },
+    "20.0": {
+     "threshold": 0.9785860478878017,
+     "missed": 11,
+     "false_alerts": 19,
+     "cost": 239.0
+    },
+    "50.0": {
+     "threshold": 0.9038812854886072,
+     "missed": 7,
+     "false_alerts": 60,
+     "cost": 410.0
+    },
+    "100.0": {
+     "threshold": 0.16105682976543906,
+     "missed": 5,
+     "false_alerts": 345,
+     "cost": 845.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "shared_edge_mean",
+   "hardness": "medium",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.9602168993451475,
+   "ap": 0.5387873688095011,
+   "seconds": 29.6,
+   "threshold": 0.8581252044439327,
+   "missed": 6,
+   "false_alerts": 53,
+   "cost": 173.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9872277954220772,
+     "missed": 12,
+     "false_alerts": 7,
+     "cost": 67.0
+    },
+    "10.0": {
+     "threshold": 0.8581252044439327,
+     "missed": 6,
+     "false_alerts": 53,
+     "cost": 113.0
+    },
+    "20.0": {
+     "threshold": 0.8581252044439327,
+     "missed": 6,
+     "false_alerts": 53,
+     "cost": 173.0
+    },
+    "50.0": {
+     "threshold": 0.7102324891090384,
+     "missed": 4,
+     "false_alerts": 94,
+     "cost": 294.0
+    },
+    "100.0": {
+     "threshold": 0.7102324891090384,
+     "missed": 4,
+     "false_alerts": 94,
+     "cost": 494.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "shared_edge_sum_ln",
+   "hardness": "medium",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "dataset": "graphfaker_medium",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.9322626843480447,
+   "ap": 0.4227835412348726,
+   "seconds": 31.7,
+   "threshold": 0.9876829029619694,
+   "missed": 11,
+   "false_alerts": 105,
+   "cost": 325.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.994171199798584,
+     "missed": 12,
+     "false_alerts": 13,
+     "cost": 73.0
+    },
+    "10.0": {
+     "threshold": 0.9932477706670761,
+     "missed": 11,
+     "false_alerts": 27,
+     "cost": 137.0
+    },
+    "20.0": {
+     "threshold": 0.9876829029619694,
+     "missed": 11,
+     "false_alerts": 105,
+     "cost": 325.0
+    },
+    "50.0": {
+     "threshold": 0.9830366089940071,
+     "missed": 8,
+     "false_alerts": 207,
+     "cost": 607.0
+    },
+    "100.0": {
+     "threshold": 0.9830366089940071,
+     "missed": 8,
+     "false_alerts": 207,
+     "cost": 1007.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 115.0,
+    "10.0": 230.0,
+    "20.0": 460.0,
+    "50.0": 1150.0,
+    "100.0": 2300.0
+   },
+   "arm": "shared_edge_mean_ln",
+   "hardness": "medium",
+   "max_in_degree": 5799,
+   "p99_in_degree": 170.61000000000058
+  },
+  {
+   "scale": 0.002,
+   "hardness": "high",
+   "seed": 1,
+   "accounts": 20000,
+   "fraud_accounts": 65,
+   "test_fraud": 13,
+   "model": "graphsage",
+   "auc": 0.6865582373483051,
+   "ap": 0.045022180941360006,
+   "seconds": 11.4,
+   "threshold": 0.9198696959018708,
+   "missed": 11,
+   "false_alerts": 20,
+   "cost": 240.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9978389143943787,
+     "missed": 13,
+     "false_alerts": 1,
+     "cost": 66.0
+    },
+    "10.0": {
+     "threshold": 0.9198696959018708,
+     "missed": 11,
+     "false_alerts": 20,
+     "cost": 130.0
+    },
+    "20.0": {
+     "threshold": 0.9198696959018708,
+     "missed": 11,
+     "false_alerts": 20,
+     "cost": 240.0
+    },
+    "50.0": {
+     "threshold": 0.6961624202132224,
+     "missed": 10,
+     "false_alerts": 149,
+     "cost": 649.0
+    },
+    "100.0": {
+     "threshold": 0.3916241204738619,
+     "missed": 8,
+     "false_alerts": 415,
+     "cost": 1215.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "paper_graphsage",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "scale": 0.002,
+   "hardness": "high",
+   "seed": 1,
+   "accounts": 20000,
+   "fraud_accounts": 65,
+   "test_fraud": 13,
+   "model": "edge_gnn_nomemo",
+   "auc": 0.7512299589049025,
+   "ap": 0.1507131927504567,
+   "seconds": 38.9,
+   "threshold": 0.9876947091519834,
+   "missed": 11,
+   "false_alerts": 7,
+   "cost": 227.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9876947091519834,
+     "missed": 11,
+     "false_alerts": 7,
+     "cost": 62.0
+    },
+    "10.0": {
+     "threshold": 0.9876947091519834,
+     "missed": 11,
+     "false_alerts": 7,
+     "cost": 117.0
+    },
+    "20.0": {
+     "threshold": 0.9876947091519834,
+     "missed": 11,
+     "false_alerts": 7,
+     "cost": 227.0
+    },
+    "50.0": {
+     "threshold": 0.7416625821590423,
+     "missed": 8,
+     "false_alerts": 106,
+     "cost": 506.0
+    },
+    "100.0": {
+     "threshold": 0.27225090265274027,
+     "missed": 6,
+     "false_alerts": 407,
+     "cost": 1007.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "paper_edge_gnn_nomemo",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 1,
+   "model": "graphsage",
+   "auc": 0.824352221643418,
+   "ap": 0.06340861046772364,
+   "seconds": 8.8,
+   "threshold": 0.831188110113143,
+   "missed": 9,
+   "false_alerts": 32,
+   "cost": 212.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9646136777102948,
+     "missed": 13,
+     "false_alerts": 6,
+     "cost": 71.0
+    },
+    "10.0": {
+     "threshold": 0.9350350078940393,
+     "missed": 11,
+     "false_alerts": 9,
+     "cost": 119.0
+    },
+    "20.0": {
+     "threshold": 0.831188110113143,
+     "missed": 9,
+     "false_alerts": 32,
+     "cost": 212.0
+    },
+    "50.0": {
+     "threshold": 0.831188110113143,
+     "missed": 9,
+     "false_alerts": 32,
+     "cost": 482.0
+    },
+    "100.0": {
+     "threshold": 0.831188110113143,
+     "missed": 9,
+     "false_alerts": 32,
+     "cost": 932.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "shared_graphsage",
+   "hardness": "high",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.7285408346356427,
+   "ap": 0.08950872432847568,
+   "seconds": 24.5,
+   "threshold": 0.9753139995038512,
+   "missed": 12,
+   "false_alerts": 7,
+   "cost": 247.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9992614388465881,
+     "missed": 12,
+     "false_alerts": 0,
+     "cost": 60.0
+    },
+    "10.0": {
+     "threshold": 0.9753139995038512,
+     "missed": 12,
+     "false_alerts": 7,
+     "cost": 127.0
+    },
+    "20.0": {
+     "threshold": 0.9753139995038512,
+     "missed": 12,
+     "false_alerts": 7,
+     "cost": 247.0
+    },
+    "50.0": {
+     "threshold": 0.7469947665929796,
+     "missed": 9,
+     "false_alerts": 171,
+     "cost": 621.0
+    },
+    "100.0": {
+     "threshold": 0.5691251349449158,
+     "missed": 6,
+     "false_alerts": 461,
+     "cost": 1061.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "shared_edge_sum",
+   "hardness": "high",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.8475236827381297,
+   "ap": 0.25284347783912214,
+   "seconds": 25.3,
+   "threshold": 0.7331494164466857,
+   "missed": 9,
+   "false_alerts": 76,
+   "cost": 256.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9789201021194458,
+     "missed": 10,
+     "false_alerts": 0,
+     "cost": 50.0
+    },
+    "10.0": {
+     "threshold": 0.8708285316824913,
+     "missed": 10,
+     "false_alerts": 18,
+     "cost": 118.0
+    },
+    "20.0": {
+     "threshold": 0.7331494164466857,
+     "missed": 9,
+     "false_alerts": 76,
+     "cost": 256.0
+    },
+    "50.0": {
+     "threshold": 0.7331494164466857,
+     "missed": 9,
+     "false_alerts": 76,
+     "cost": 526.0
+    },
+    "100.0": {
+     "threshold": 0.4378886099904775,
+     "missed": 8,
+     "false_alerts": 397,
+     "cost": 1197.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "shared_edge_mean",
+   "hardness": "high",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.8295035789392449,
+   "ap": 0.06711005788767817,
+   "seconds": 25.1,
+   "threshold": 0.9782540798187256,
+   "missed": 13,
+   "false_alerts": 1,
+   "cost": 261.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9782540798187256,
+     "missed": 13,
+     "false_alerts": 1,
+     "cost": 66.0
+    },
+    "10.0": {
+     "threshold": 0.9782540798187256,
+     "missed": 13,
+     "false_alerts": 1,
+     "cost": 131.0
+    },
+    "20.0": {
+     "threshold": 0.9782540798187256,
+     "missed": 13,
+     "false_alerts": 1,
+     "cost": 261.0
+    },
+    "50.0": {
+     "threshold": 0.6320803451538086,
+     "missed": 8,
+     "false_alerts": 214,
+     "cost": 614.0
+    },
+    "100.0": {
+     "threshold": 0.6320803451538086,
+     "missed": 8,
+     "false_alerts": 214,
+     "cost": 1014.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "shared_edge_sum_ln",
+   "hardness": "high",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 1,
+   "model": "edge_gnn",
+   "auc": 0.8067758677239488,
+   "ap": 0.18663144317215227,
+   "seconds": 24.1,
+   "threshold": 0.9095960587263108,
+   "missed": 9,
+   "false_alerts": 50,
+   "cost": 230.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9406298995018005,
+     "missed": 11,
+     "false_alerts": 1,
+     "cost": 56.0
+    },
+    "10.0": {
+     "threshold": 0.9406298995018005,
+     "missed": 11,
+     "false_alerts": 1,
+     "cost": 111.0
+    },
+    "20.0": {
+     "threshold": 0.9095960587263108,
+     "missed": 9,
+     "false_alerts": 50,
+     "cost": 230.0
+    },
+    "50.0": {
+     "threshold": 0.9095960587263108,
+     "missed": 9,
+     "false_alerts": 50,
+     "cost": 500.0
+    },
+    "100.0": {
+     "threshold": 0.8652616539597511,
+     "missed": 9,
+     "false_alerts": 157,
+     "cost": 1057.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 65.0,
+    "10.0": 130.0,
+    "20.0": 260.0,
+    "50.0": 650.0,
+    "100.0": 1300.0
+   },
+   "arm": "shared_edge_mean_ln",
+   "hardness": "high",
+   "max_in_degree": 4431,
+   "p99_in_degree": 167.0
+  },
+  {
+   "scale": 0.002,
+   "hardness": "high",
+   "seed": 2,
+   "accounts": 20000,
+   "fraud_accounts": 59,
+   "test_fraud": 12,
+   "model": "graphsage",
+   "auc": 0.8093447007689735,
+   "ap": 0.12890649315718447,
+   "seconds": 8.8,
+   "threshold": 0.6088037538528436,
+   "missed": 10,
+   "false_alerts": 35,
+   "cost": 235.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9994763731956482,
+     "missed": 11,
+     "false_alerts": 0,
+     "cost": 55.0
+    },
+    "10.0": {
+     "threshold": 0.8213660791516335,
+     "missed": 10,
+     "false_alerts": 13,
+     "cost": 113.0
+    },
+    "20.0": {
+     "threshold": 0.6088037538528436,
+     "missed": 10,
+     "false_alerts": 35,
+     "cost": 235.0
+    },
+    "50.0": {
+     "threshold": 0.1702716313675052,
+     "missed": 6,
+     "false_alerts": 118,
+     "cost": 418.0
+    },
+    "100.0": {
+     "threshold": 0.04833139432594182,
+     "missed": 4,
+     "false_alerts": 301,
+     "cost": 701.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "paper_graphsage",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  },
+  {
+   "scale": 0.002,
+   "hardness": "high",
+   "seed": 2,
+   "accounts": 20000,
+   "fraud_accounts": 59,
+   "test_fraud": 12,
+   "model": "edge_gnn_nomemo",
+   "auc": 0.9732739886325644,
+   "ap": 0.17106431144028203,
+   "seconds": 60.7,
+   "threshold": 0.9512334494292737,
+   "missed": 10,
+   "false_alerts": 16,
+   "cost": 216.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9859642469882968,
+     "missed": 11,
+     "false_alerts": 10,
+     "cost": 65.0
+    },
+    "10.0": {
+     "threshold": 0.9859642469882968,
+     "missed": 11,
+     "false_alerts": 10,
+     "cost": 120.0
+    },
+    "20.0": {
+     "threshold": 0.9512334494292737,
+     "missed": 10,
+     "false_alerts": 16,
+     "cost": 216.0
+    },
+    "50.0": {
+     "threshold": 0.9512334494292737,
+     "missed": 10,
+     "false_alerts": 16,
+     "cost": 516.0
+    },
+    "100.0": {
+     "threshold": 0.5303825695812702,
+     "missed": 1,
+     "false_alerts": 395,
+     "cost": 495.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "paper_edge_gnn_nomemo",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 2,
+   "model": "graphsage",
+   "auc": 0.8968363423604147,
+   "ap": 0.1336916484918284,
+   "seconds": 7.1,
+   "threshold": 0.9402505150437356,
+   "missed": 9,
+   "false_alerts": 19,
+   "cost": 199.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9999276399612427,
+     "missed": 12,
+     "false_alerts": 0,
+     "cost": 60.0
+    },
+    "10.0": {
+     "threshold": 0.9402505150437356,
+     "missed": 9,
+     "false_alerts": 19,
+     "cost": 109.0
+    },
+    "20.0": {
+     "threshold": 0.9402505150437356,
+     "missed": 9,
+     "false_alerts": 19,
+     "cost": 199.0
+    },
+    "50.0": {
+     "threshold": 0.9402505150437356,
+     "missed": 9,
+     "false_alerts": 19,
+     "cost": 469.0
+    },
+    "100.0": {
+     "threshold": 0.9402505150437356,
+     "missed": 9,
+     "false_alerts": 19,
+     "cost": 919.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "shared_graphsage",
+   "hardness": "high",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.907221664994985,
+   "ap": 0.02797799755598086,
+   "seconds": 25.3,
+   "threshold": 0.9999998807907104,
+   "missed": 12,
+   "false_alerts": 0,
+   "cost": 240.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9999998807907104,
+     "missed": 12,
+     "false_alerts": 0,
+     "cost": 60.0
+    },
+    "10.0": {
+     "threshold": 0.9999998807907104,
+     "missed": 12,
+     "false_alerts": 0,
+     "cost": 120.0
+    },
+    "20.0": {
+     "threshold": 0.9999998807907104,
+     "missed": 12,
+     "false_alerts": 0,
+     "cost": 240.0
+    },
+    "50.0": {
+     "threshold": 0.9443292927742004,
+     "missed": 7,
+     "false_alerts": 124,
+     "cost": 474.0
+    },
+    "100.0": {
+     "threshold": 0.9443292927742004,
+     "missed": 7,
+     "false_alerts": 124,
+     "cost": 824.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "shared_edge_sum",
+   "hardness": "high",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.8534770979605483,
+   "ap": 0.017691951509229163,
+   "seconds": 23.2,
+   "threshold": 0.606257438659668,
+   "missed": 12,
+   "false_alerts": 1,
+   "cost": 241.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.606257438659668,
+     "missed": 12,
+     "false_alerts": 1,
+     "cost": 61.0
+    },
+    "10.0": {
+     "threshold": 0.606257438659668,
+     "missed": 12,
+     "false_alerts": 1,
+     "cost": 121.0
+    },
+    "20.0": {
+     "threshold": 0.606257438659668,
+     "missed": 12,
+     "false_alerts": 1,
+     "cost": 241.0
+    },
+    "50.0": {
+     "threshold": 0.5692865002155304,
+     "missed": 9,
+     "false_alerts": 120,
+     "cost": 570.0
+    },
+    "100.0": {
+     "threshold": 0.5692865002155304,
+     "missed": 9,
+     "false_alerts": 120,
+     "cost": 1020.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "shared_edge_mean",
+   "hardness": "high",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.9280758943497158,
+   "ap": 0.24931319199037646,
+   "seconds": 20.8,
+   "threshold": 0.9513241188228131,
+   "missed": 7,
+   "false_alerts": 17,
+   "cost": 157.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9812513473629952,
+     "missed": 9,
+     "false_alerts": 4,
+     "cost": 49.0
+    },
+    "10.0": {
+     "threshold": 0.9513241188228131,
+     "missed": 7,
+     "false_alerts": 17,
+     "cost": 87.0
+    },
+    "20.0": {
+     "threshold": 0.9513241188228131,
+     "missed": 7,
+     "false_alerts": 17,
+     "cost": 157.0
+    },
+    "50.0": {
+     "threshold": 0.8991372966766357,
+     "missed": 7,
+     "false_alerts": 56,
+     "cost": 406.0
+    },
+    "100.0": {
+     "threshold": 0.8991372966766357,
+     "missed": 7,
+     "false_alerts": 56,
+     "cost": 756.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "shared_edge_sum_ln",
+   "hardness": "high",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  },
+  {
+   "dataset": "graphfaker_high",
+   "seed": 2,
+   "model": "edge_gnn",
+   "auc": 0.8823971915747242,
+   "ap": 0.14811919291517678,
+   "seconds": 66.0,
+   "threshold": 0.9736654981970787,
+   "missed": 10,
+   "false_alerts": 15,
+   "cost": 215.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9781398773193359,
+     "missed": 12,
+     "false_alerts": 0,
+     "cost": 60.0
+    },
+    "10.0": {
+     "threshold": 0.9736654981970787,
+     "missed": 10,
+     "false_alerts": 15,
+     "cost": 115.0
+    },
+    "20.0": {
+     "threshold": 0.9736654981970787,
+     "missed": 10,
+     "false_alerts": 15,
+     "cost": 215.0
+    },
+    "50.0": {
+     "threshold": 0.9572015145421028,
+     "missed": 6,
+     "false_alerts": 106,
+     "cost": 406.0
+    },
+    "100.0": {
+     "threshold": 0.9572015145421028,
+     "missed": 6,
+     "false_alerts": 106,
+     "cost": 706.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 60.0,
+    "10.0": 120.0,
+    "20.0": 240.0,
+    "50.0": 600.0,
+    "100.0": 1200.0
+   },
+   "arm": "shared_edge_mean_ln",
+   "hardness": "high",
+   "max_in_degree": 5840,
+   "p99_in_degree": 166.0
+  }
+ ],
+ "sha256": "d632222ed2905e2a2a1431f8e391daa565c62e949350e795a7a220e5d87f0685"
+}

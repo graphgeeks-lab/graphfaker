@@ -105,6 +105,7 @@ GraphFaker
          <a href="methods.html">Ways to generate synthetic graphs</a>
          <a href="adding-a-domain.html">Adding a domain</a>
          <a href="pyg.html">Training a GNN</a>
+         <a href="rank-agreement.html">Do synthetic worlds rank methods like real data?</a>
        </div>
        <div class="gf-doc">
          <a class="gf-doc-kicker" href="domains/index.html">Domains</a>
