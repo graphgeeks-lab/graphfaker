@@ -1,0 +1,887 @@
+{
+ "kind": "observation",
+ "created_at": "2026-12-10T09:32:19+00:00",
+ "predictions_sha256": "cb81abf62ef687f185ca029912514df42a40343c49026dff355f3251251a12a7",
+ "dataset": "elliptic_local",
+ "notes": {
+  "labels": "illicit = 1, licit = 0, unknown unlabelled",
+  "split": "time steps (1, 26) train, (27, 34) val, (35, 49) test",
+  "features": "local",
+  "caveat": "labels are heuristic; models are known to fail after the dark-market shutdown (step 43)"
+ },
+ "tasks": [
+  {
+   "name": "elliptic_local",
+   "nodes": 203769,
+   "edges": 234355,
+   "labelled": 46564,
+   "positive": 4545,
+   "prevalence": 0.09761,
+   "own_features": 93,
+   "edge_features": 0,
+   "train_positive": 2433,
+   "val_positive": 1029,
+   "test_positive": 1083
+  },
+  {
+   "name": "elliptic_local",
+   "nodes": 203769,
+   "edges": 234355,
+   "labelled": 46564,
+   "positive": 4545,
+   "prevalence": 0.09761,
+   "own_features": 93,
+   "edge_features": 0,
+   "train_positive": 2433,
+   "val_positive": 1029,
+   "test_positive": 1083
+  },
+  {
+   "name": "elliptic_local",
+   "nodes": 203769,
+   "edges": 234355,
+   "labelled": 46564,
+   "positive": 4545,
+   "prevalence": 0.09761,
+   "own_features": 93,
+   "edge_features": 0,
+   "train_positive": 2433,
+   "val_positive": 1029,
+   "test_positive": 1083
+  }
+ ],
+ "profile": {
+  "own": 0.8548,
+  "neighbourhood": 0.7643
+ },
+ "values": {
+  "logistic": {
+   "auc": [
+    0.847555504293922,
+    0.847555504293922,
+    0.847555504293922
+   ],
+   "cost_ratio": [
+    0.411865189289012,
+    0.411865189289012,
+    0.411865189289012
+   ]
+  },
+  "mlp": {
+   "auc": [
+    0.8664899443572345,
+    0.8686964259405745,
+    0.8608279231674998
+   ],
+   "cost_ratio": [
+    0.36454293628808865,
+    0.38439519852262233,
+    0.3606186518928901
+   ]
+  },
+  "logistic_nbr": {
+   "auc": [
+    0.8745132094772492,
+    0.8745132094772492,
+    0.8745132094772492
+   ],
+   "cost_ratio": [
+    0.3494921514312096,
+    0.3494921514312096,
+    0.3494921514312096
+   ]
+  },
+  "mlp_nbr": {
+   "auc": [
+    0.8630191506630553,
+    0.8753376707073116,
+    0.8754951580563414
+   ],
+   "cost_ratio": [
+    0.3977377654662973,
+    0.3554478301015697,
+    0.35350877192982455
+   ]
+  },
+  "graphsage": {
+   "auc": [
+    0.8838801968233466,
+    0.8857089398018012,
+    0.8851867760861636
+   ],
+   "cost_ratio": [
+    0.360803324099723,
+    0.3426131117266851,
+    0.3496768236380425
+   ]
+  }
+ },
+ "rows": [
+  {
+   "dataset": "elliptic_local",
+   "seed": 1,
+   "model": "logistic",
+   "auc": 0.847555504293922,
+   "ap": 0.20912862747496153,
+   "seconds": 9.4,
+   "threshold": 0.47911354184150773,
+   "missed": 114,
+   "false_alerts": 6641,
+   "cost": 8921.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.6145749402046203,
+     "missed": 152,
+     "false_alerts": 5517,
+     "cost": 6277.0
+    },
+    "10.0": {
+     "threshold": 0.47911354184150773,
+     "missed": 114,
+     "false_alerts": 6641,
+     "cost": 7781.0
+    },
+    "20.0": {
+     "threshold": 0.47911354184150773,
+     "missed": 114,
+     "false_alerts": 6641,
+     "cost": 8921.0
+    },
+    "50.0": {
+     "threshold": 0.22894999682903291,
+     "missed": 41,
+     "false_alerts": 8274,
+     "cost": 10324.0
+    },
+    "100.0": {
+     "threshold": 0.22894999682903291,
+     "missed": 41,
+     "false_alerts": 8274,
+     "cost": 12374.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 1,
+   "model": "mlp",
+   "auc": 0.8664899443572345,
+   "ap": 0.30689170974486807,
+   "seconds": 36.0,
+   "threshold": 0.4937372672557834,
+   "missed": 180,
+   "false_alerts": 4296,
+   "cost": 7896.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.7903759646415711,
+     "missed": 240,
+     "false_alerts": 2500,
+     "cost": 3700.0
+    },
+    "10.0": {
+     "threshold": 0.6559590888023374,
+     "missed": 218,
+     "false_alerts": 3347,
+     "cost": 5527.0
+    },
+    "20.0": {
+     "threshold": 0.4937372672557834,
+     "missed": 180,
+     "false_alerts": 4296,
+     "cost": 7896.0
+    },
+    "50.0": {
+     "threshold": 0.1534872472286225,
+     "missed": 113,
+     "false_alerts": 7130,
+     "cost": 12780.0
+    },
+    "100.0": {
+     "threshold": 0.1534872472286225,
+     "missed": 113,
+     "false_alerts": 7130,
+     "cost": 18430.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 1,
+   "model": "logistic_nbr",
+   "auc": 0.8745132094772492,
+   "ap": 0.2914791099055298,
+   "seconds": 7.2,
+   "threshold": 0.44675756335258476,
+   "missed": 126,
+   "false_alerts": 5050,
+   "cost": 7570.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.7160364890098573,
+     "missed": 204,
+     "false_alerts": 3410,
+     "cost": 4430.0
+    },
+    "10.0": {
+     "threshold": 0.6296670496463775,
+     "missed": 166,
+     "false_alerts": 3991,
+     "cost": 5651.0
+    },
+    "20.0": {
+     "threshold": 0.44675756335258476,
+     "missed": 126,
+     "false_alerts": 5050,
+     "cost": 7570.0
+    },
+    "50.0": {
+     "threshold": 0.39954496264457706,
+     "missed": 116,
+     "false_alerts": 5286,
+     "cost": 11086.0
+    },
+    "100.0": {
+     "threshold": 0.3408158361911774,
+     "missed": 110,
+     "false_alerts": 5566,
+     "cost": 16566.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 1,
+   "model": "mlp_nbr",
+   "auc": 0.8630191506630553,
+   "ap": 0.35920509473461004,
+   "seconds": 41.6,
+   "threshold": 0.0354064266383648,
+   "missed": 193,
+   "false_alerts": 4755,
+   "cost": 8615.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.4812345236539847,
+     "missed": 256,
+     "false_alerts": 2422,
+     "cost": 3702.0
+    },
+    "10.0": {
+     "threshold": 0.33124743163585674,
+     "missed": 247,
+     "false_alerts": 2811,
+     "cost": 5281.0
+    },
+    "20.0": {
+     "threshold": 0.0354064266383648,
+     "missed": 193,
+     "false_alerts": 4755,
+     "cost": 8615.0
+    },
+    "50.0": {
+     "threshold": 0.00887249130755663,
+     "missed": 158,
+     "false_alerts": 5907,
+     "cost": 13807.0
+    },
+    "100.0": {
+     "threshold": 0.0011617712303996068,
+     "missed": 128,
+     "false_alerts": 7375,
+     "cost": 20175.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 1,
+   "model": "graphsage",
+   "auc": 0.8838801968233466,
+   "ap": 0.5977975952769962,
+   "seconds": 48.1,
+   "threshold": 0.23603115767240512,
+   "missed": 227,
+   "false_alerts": 3275,
+   "cost": 7815.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.6810489177703858,
+     "missed": 338,
+     "false_alerts": 1332,
+     "cost": 3022.0
+    },
+    "10.0": {
+     "threshold": 0.655449116230011,
+     "missed": 328,
+     "false_alerts": 1419,
+     "cost": 4699.0
+    },
+    "20.0": {
+     "threshold": 0.23603115767240512,
+     "missed": 227,
+     "false_alerts": 3275,
+     "cost": 7815.0
+    },
+    "50.0": {
+     "threshold": 0.214036383330822,
+     "missed": 220,
+     "false_alerts": 3400,
+     "cost": 14400.0
+    },
+    "100.0": {
+     "threshold": 0.01598476693034175,
+     "missed": 114,
+     "false_alerts": 6006,
+     "cost": 17406.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 2,
+   "model": "logistic",
+   "auc": 0.847555504293922,
+   "ap": 0.20912862747496153,
+   "seconds": 6.9,
+   "threshold": 0.47911354184150773,
+   "missed": 114,
+   "false_alerts": 6641,
+   "cost": 8921.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.6145749402046203,
+     "missed": 152,
+     "false_alerts": 5517,
+     "cost": 6277.0
+    },
+    "10.0": {
+     "threshold": 0.47911354184150773,
+     "missed": 114,
+     "false_alerts": 6641,
+     "cost": 7781.0
+    },
+    "20.0": {
+     "threshold": 0.47911354184150773,
+     "missed": 114,
+     "false_alerts": 6641,
+     "cost": 8921.0
+    },
+    "50.0": {
+     "threshold": 0.22894999682903291,
+     "missed": 41,
+     "false_alerts": 8274,
+     "cost": 10324.0
+    },
+    "100.0": {
+     "threshold": 0.22894999682903291,
+     "missed": 41,
+     "false_alerts": 8274,
+     "cost": 12374.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 2,
+   "model": "mlp",
+   "auc": 0.8686964259405745,
+   "ap": 0.33455662601900565,
+   "seconds": 35.9,
+   "threshold": 0.26342522501945465,
+   "missed": 152,
+   "false_alerts": 5286,
+   "cost": 8326.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.830581339597702,
+     "missed": 270,
+     "false_alerts": 2011,
+     "cost": 3361.0
+    },
+    "10.0": {
+     "threshold": 0.576736071109772,
+     "missed": 212,
+     "false_alerts": 3308,
+     "cost": 5428.0
+    },
+    "20.0": {
+     "threshold": 0.26342522501945465,
+     "missed": 152,
+     "false_alerts": 5286,
+     "cost": 8326.0
+    },
+    "50.0": {
+     "threshold": 0.26342522501945465,
+     "missed": 152,
+     "false_alerts": 5286,
+     "cost": 12886.0
+    },
+    "100.0": {
+     "threshold": 0.14469227194786072,
+     "missed": 131,
+     "false_alerts": 6806,
+     "cost": 19906.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 2,
+   "model": "logistic_nbr",
+   "auc": 0.8745132094772492,
+   "ap": 0.2914791099055298,
+   "seconds": 7.1,
+   "threshold": 0.44675756335258476,
+   "missed": 126,
+   "false_alerts": 5050,
+   "cost": 7570.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.7160364890098573,
+     "missed": 204,
+     "false_alerts": 3410,
+     "cost": 4430.0
+    },
+    "10.0": {
+     "threshold": 0.6296670496463775,
+     "missed": 166,
+     "false_alerts": 3991,
+     "cost": 5651.0
+    },
+    "20.0": {
+     "threshold": 0.44675756335258476,
+     "missed": 126,
+     "false_alerts": 5050,
+     "cost": 7570.0
+    },
+    "50.0": {
+     "threshold": 0.39954496264457706,
+     "missed": 116,
+     "false_alerts": 5286,
+     "cost": 11086.0
+    },
+    "100.0": {
+     "threshold": 0.3408158361911774,
+     "missed": 110,
+     "false_alerts": 5566,
+     "cost": 16566.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 2,
+   "model": "mlp_nbr",
+   "auc": 0.8753376707073116,
+   "ap": 0.3771738149567786,
+   "seconds": 42.1,
+   "threshold": 0.06278955385088916,
+   "missed": 199,
+   "false_alerts": 3719,
+   "cost": 7699.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.7121098160743716,
+     "missed": 287,
+     "false_alerts": 1693,
+     "cost": 3128.0
+    },
+    "10.0": {
+     "threshold": 0.279132426977158,
+     "missed": 248,
+     "false_alerts": 2609,
+     "cost": 5089.0
+    },
+    "20.0": {
+     "threshold": 0.06278955385088916,
+     "missed": 199,
+     "false_alerts": 3719,
+     "cost": 7699.0
+    },
+    "50.0": {
+     "threshold": 0.01364330422133207,
+     "missed": 159,
+     "false_alerts": 4905,
+     "cost": 12855.0
+    },
+    "100.0": {
+     "threshold": 0.010137636251747607,
+     "missed": 156,
+     "false_alerts": 5125,
+     "cost": 20725.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 2,
+   "model": "graphsage",
+   "auc": 0.8857089398018012,
+   "ap": 0.5852187963575526,
+   "seconds": 49.0,
+   "threshold": 0.44119298934936535,
+   "missed": 260,
+   "false_alerts": 2221,
+   "cost": 7421.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.6788711726665498,
+     "missed": 324,
+     "false_alerts": 1225,
+     "cost": 2845.0
+    },
+    "10.0": {
+     "threshold": 0.5849463808536534,
+     "missed": 302,
+     "false_alerts": 1596,
+     "cost": 4616.0
+    },
+    "20.0": {
+     "threshold": 0.44119298934936535,
+     "missed": 260,
+     "false_alerts": 2221,
+     "cost": 7421.0
+    },
+    "50.0": {
+     "threshold": 0.1804047831892967,
+     "missed": 190,
+     "false_alerts": 3848,
+     "cost": 13348.0
+    },
+    "100.0": {
+     "threshold": 0.0306660257279873,
+     "missed": 117,
+     "false_alerts": 5947,
+     "cost": 17647.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 3,
+   "model": "logistic",
+   "auc": 0.847555504293922,
+   "ap": 0.20912862747496153,
+   "seconds": 7.1,
+   "threshold": 0.47911354184150773,
+   "missed": 114,
+   "false_alerts": 6641,
+   "cost": 8921.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.6145749402046203,
+     "missed": 152,
+     "false_alerts": 5517,
+     "cost": 6277.0
+    },
+    "10.0": {
+     "threshold": 0.47911354184150773,
+     "missed": 114,
+     "false_alerts": 6641,
+     "cost": 7781.0
+    },
+    "20.0": {
+     "threshold": 0.47911354184150773,
+     "missed": 114,
+     "false_alerts": 6641,
+     "cost": 8921.0
+    },
+    "50.0": {
+     "threshold": 0.22894999682903291,
+     "missed": 41,
+     "false_alerts": 8274,
+     "cost": 10324.0
+    },
+    "100.0": {
+     "threshold": 0.22894999682903291,
+     "missed": 41,
+     "false_alerts": 8274,
+     "cost": 12374.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 3,
+   "model": "mlp",
+   "auc": 0.8608279231674998,
+   "ap": 0.28555193571718257,
+   "seconds": 36.5,
+   "threshold": 0.4382192683219909,
+   "missed": 189,
+   "false_alerts": 4031,
+   "cost": 7811.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.7239981222152713,
+     "missed": 232,
+     "false_alerts": 2617,
+     "cost": 3777.0
+    },
+    "10.0": {
+     "threshold": 0.6049653708934792,
+     "missed": 215,
+     "false_alerts": 3222,
+     "cost": 5372.0
+    },
+    "20.0": {
+     "threshold": 0.4382192683219909,
+     "missed": 189,
+     "false_alerts": 4031,
+     "cost": 7811.0
+    },
+    "50.0": {
+     "threshold": 0.2463682907819747,
+     "missed": 155,
+     "false_alerts": 5343,
+     "cost": 13093.0
+    },
+    "100.0": {
+     "threshold": 0.14742965042591094,
+     "missed": 135,
+     "false_alerts": 6555,
+     "cost": 20055.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 3,
+   "model": "logistic_nbr",
+   "auc": 0.8745132094772492,
+   "ap": 0.2914791099055298,
+   "seconds": 6.5,
+   "threshold": 0.44675756335258476,
+   "missed": 126,
+   "false_alerts": 5050,
+   "cost": 7570.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.7160364890098573,
+     "missed": 204,
+     "false_alerts": 3410,
+     "cost": 4430.0
+    },
+    "10.0": {
+     "threshold": 0.6296670496463775,
+     "missed": 166,
+     "false_alerts": 3991,
+     "cost": 5651.0
+    },
+    "20.0": {
+     "threshold": 0.44675756335258476,
+     "missed": 126,
+     "false_alerts": 5050,
+     "cost": 7570.0
+    },
+    "50.0": {
+     "threshold": 0.39954496264457706,
+     "missed": 116,
+     "false_alerts": 5286,
+     "cost": 11086.0
+    },
+    "100.0": {
+     "threshold": 0.3408158361911774,
+     "missed": 110,
+     "false_alerts": 5566,
+     "cost": 16566.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 3,
+   "model": "mlp_nbr",
+   "auc": 0.8754951580563414,
+   "ap": 0.41552744970587313,
+   "seconds": 41.8,
+   "threshold": 0.18368109554052375,
+   "missed": 231,
+   "false_alerts": 3037,
+   "cost": 7657.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.48246591866016414,
+     "missed": 261,
+     "false_alerts": 2075,
+     "cost": 3380.0
+    },
+    "10.0": {
+     "threshold": 0.48246591866016414,
+     "missed": 261,
+     "false_alerts": 2075,
+     "cost": 4685.0
+    },
+    "20.0": {
+     "threshold": 0.18368109554052375,
+     "missed": 231,
+     "false_alerts": 3037,
+     "cost": 7657.0
+    },
+    "50.0": {
+     "threshold": 0.01717804361134768,
+     "missed": 156,
+     "false_alerts": 5340,
+     "cost": 13140.0
+    },
+    "100.0": {
+     "threshold": 0.009088979661464701,
+     "missed": 139,
+     "false_alerts": 5942,
+     "cost": 19842.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  },
+  {
+   "dataset": "elliptic_local",
+   "seed": 3,
+   "model": "graphsage",
+   "auc": 0.8851867760861636,
+   "ap": 0.5403528205302834,
+   "seconds": 49.3,
+   "threshold": 0.20325181573629394,
+   "missed": 207,
+   "false_alerts": 3434,
+   "cost": 7574.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.6558922481536865,
+     "missed": 309,
+     "false_alerts": 1432,
+     "cost": 2977.0
+    },
+    "10.0": {
+     "threshold": 0.41242913603782644,
+     "missed": 261,
+     "false_alerts": 2346,
+     "cost": 4956.0
+    },
+    "20.0": {
+     "threshold": 0.20325181573629394,
+     "missed": 207,
+     "false_alerts": 3434,
+     "cost": 7574.0
+    },
+    "50.0": {
+     "threshold": 0.16689656078815482,
+     "missed": 199,
+     "false_alerts": 3703,
+     "cost": 13653.0
+    },
+    "100.0": {
+     "threshold": 0.011102101765573025,
+     "missed": 101,
+     "false_alerts": 6414,
+     "cost": 16514.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5415.0,
+    "10.0": 10830.0,
+    "20.0": 21660.0,
+    "50.0": 54150.0,
+    "100.0": 108300.0
+   }
+  }
+ ],
+ "sha256": "6e441142412448353eb922f54d982bc312f93d5e17f25b5b1c4c7f35f9abb8d5"
+}

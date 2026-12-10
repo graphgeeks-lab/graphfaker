@@ -94,3 +94,31 @@ The GNNs train full-batch. Elliptic (about 200,000 nodes) fits on a laptop. HI-S
 - **Disagreements are findings.** Each names a pair, a metric and a hardness. One you can explain (the feature-only arms on Elliptic `all`, say) tells you where synthetic worlds mislead and why.
 - **Unresolved pairs are not support.** If the public data does not separate two arms, the prediction was not tested.
 - **Prevalence and test positives are printed beside every comparison.** A ranking on 45 test positives is not a ranking on 4,500.
+
+## Run log, first round
+
+Decisions are recorded here, and committed, before the run they govern.
+
+- **2026-12-10, predictions.** `benchmarks/rank_agreement/predictions_s001.json` (sha256
+  `cb81abf6...`, embedding calibration `d632222e...`), committed in `ee2db4a` before any
+  observation.
+- **2026-12-10, Elliptic observed** (own features and all features, seeds 1 to 3). The edge GNN
+  is not run on Elliptic (no edge attributes), so its pairs are "no prediction". At the
+  matched hardness (high):
+
+  | Elliptic | AUC agree / disagree / unresolved | cost agree / disagree / unresolved |
+  |---|---|---|
+  | own features (`local`) | 5 / 0 / 1 | 3 / 0 / 1 |
+  | all features | 3 / 0 / 3 | 0 / 2 / 2 |
+
+  The two disagreements are logistic regression beating both neighbourhood-feature arms on cost
+  with `all` features. Elliptic's own features carry signal (logistic AUC 0.85; every
+  GraphFaker world is near 0.55), and its aggregated features already summarise neighbours.
+  The worlds vary graph signal but not own-feature signal, so Elliptic `all` sits outside the
+  range they cover. Adding that axis is a second round with its own sealed predictions; this
+  round is not edited.
+- **2026-12-10, HI-Small decision, made before it is observed.** Run the full file
+  (`HI-Small_Trans.csv`, 5,078,345 transactions), seeds 1 to 3. A memory probe on a GraphFaker
+  world of similar size (500,000 accounts, 4.49M transactions; no real data) peaked at 10.5 GB.
+  If the full run fails for memory, and only then, rerun once with `--limit-rows 2500000` (the
+  earliest 2.5M transactions) and report it as a time window. No other window is tried.

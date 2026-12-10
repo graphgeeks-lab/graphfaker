@@ -25,4 +25,8 @@ python examples/rank_agreement_study.py predict --scale 0.01 --hardness low,medi
     --out benchmarks/rank_agreement/predictions_s001.json
 ```
 
-Observations of the real datasets go here next, run only against the committed predictions.
+Observations, each run only against the committed predictions:
+- `observed_elliptic_local.json`, `observed_elliptic_all.json`: Elliptic with own features and
+  with all features, seeds 1 to 3, run against `predictions_s001.json` (hash embedded).
+- `compare_elliptic.json`, `compare_elliptic.md`: their comparison. docs/rank-agreement.md
+  (Run log) has the reading and the HI-Small decision.
