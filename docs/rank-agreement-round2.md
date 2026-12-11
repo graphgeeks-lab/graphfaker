@@ -36,9 +36,31 @@ form a grid:
 | own signal strong | new | new | new |
 
 The mid and strong levels are fixed by calibration on GraphFaker only, targeting own-feature
-logistic AUC of about 0.70 and 0.85 at 100,000 accounts. 0.85 is chosen because Elliptic sits
-there; that is the point of the axis and is stated, not hidden. Before choosing, check that
-account age reaches the shared-format features (it is a date column; it may be dropped today).
+AUC of about 0.70 and 0.85 at 100,000 accounts. 0.85 is chosen because Elliptic sits there;
+that is the point of the axis and is stated, not hidden.
+
+**Calibrated** (`benchmarks/rank_agreement/blend_calibration_s001.json`, 100,000 accounts,
+three hardness levels, seeds 1 and 2; own = best single own-feature AUC, the matching measure):
+
+| attribute_blend | 1.0 | 0.8 | 0.6 | 0.5 | 0.4 | 0.3 | 0.2 | 0.1 | 0.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| own, low | 0.55 | 0.59-0.62 | 0.68-0.70 | 0.73 | 0.78 | 0.82 | 0.87 | 0.91-0.92 | 0.96 |
+| own, medium | 0.55 | 0.59-0.61 | 0.68 | 0.73 | 0.76-0.78 | 0.82-0.83 | 0.87 | 0.91-0.92 | 0.96 |
+| own, high | 0.55 | 0.57-0.58 | 0.64-0.65 | 0.69-0.71 | 0.74-0.77 | 0.80-0.82 | 0.86-0.88 | 0.91 | 0.95 |
+
+The levels are **1.0** (none, the round-1 worlds), **0.5** (mid, own about 0.72) and **0.2**
+(strong, own about 0.87; Elliptic is 0.85). The neighbourhood profile does not move between 1.0
+and 0.2 at any hardness, so the two axes are independent over the range used; only at 0.1 and
+below does it rise, because neighbourhood features average neighbours' attributes.
+
+**What this axis does not explain.** Elliptic `local` and `all` have the same profile (own
+0.85, neighbourhood 0.76): the best single feature is a local one in both. Yet the round-1
+predictions held on `local` and failed on cost on `all`. So strong own-feature signal is not
+what separates them; `all` adds 72 features that already aggregate each transaction's
+neighbours, which makes the hand-built neighbourhood features redundant. The matching profile
+needs a third coordinate that sees this, for example how much the neighbourhood features add
+over own features (logistic on own plus neighbourhood, minus logistic on own). Decide before
+sealing: add it to the profile, or report `all` as a case the worlds are not built to cover.
 
 This also serves the product: "own features weak, graph informative" and "rich KYC features"
 are both real deployments, and a demo bank should be able to be either.

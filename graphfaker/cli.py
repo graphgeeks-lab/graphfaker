@@ -887,6 +887,12 @@ def fraud(
         help="parquet | neo4j | neo4j-admin | ladybug | duckdb | pyg | gen-fraud-graph. Parquet (nodes/, edges/, truth/, manifest) is always written.",
     ),
     period_days: int = typer.Option(90, help="Length of the transaction period in days."),
+    attribute_blend: float = typer.Option(
+        None,
+        min=0.0,
+        max=1.0,
+        help="How much fraud accounts' own attributes look like everyone else's: 1 (default) the same, 0 all carry a risk profile. The transactions do not change.",
+    ),
     workers: int = typer.Option(1, help="Processes for entity sampling. Does not change the result."),
     report: bool = typer.Option(True, help="Print the hardness and realism reports."),
     blind: bool = typer.Option(False, "--blind", help="Keep the ground truth out of the database sink (it is still written to truth/ on disk)."),
@@ -900,7 +906,8 @@ def fraud(
     from graphfaker.engine.coverage_report import coverage_report
 
     _quiet(quiet)
-    run = get("fraud").run(seed=seed, workers=workers, scale=scale, hardness=hardness, period_days=period_days)
+    options = {} if attribute_blend is None else {"attribute_blend": attribute_blend}
+    run = get("fraud").run(seed=seed, workers=workers, scale=scale, hardness=hardness, period_days=period_days, **options)
     _write_sink(run, out, sink, blind, force)
     if as_json:
         _dump({

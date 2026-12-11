@@ -117,6 +117,10 @@ Decisions are recorded here, and committed, before the run they govern.
   The worlds vary graph signal but not own-feature signal, so Elliptic `all` sits outside the
   range they cover. Adding that axis is a second round with its own sealed predictions; this
   round is not edited.
+
+  *Correction, 2026-12-11.* The first reason does not hold: Elliptic `local` has the same
+  own-feature profile (best single feature 0.85, logistic 0.85) and agreed. What `all` adds is
+  the aggregated neighbour features. See the round 2 design.
 - **2026-12-10, HI-Small decision, made before it is observed.** Run the full file
   (`HI-Small_Trans.csv`, 5,078,345 transactions), seeds 1 to 3. A memory probe on a GraphFaker
   world of similar size (500,000 accounts, 4.49M transactions; no real data) peaked at 10.5 GB.

@@ -184,8 +184,8 @@ def _protocol(args) -> dict:
             "hidden": args.hidden, "miss_costs": list(MISS_COSTS), "edge_gnn": EDGE_GNN}
 
 
-def _bank(scale: float, hardness: str, seed: int, per_20k: float | None):
-    kwargs = {}
+def _bank(scale: float, hardness: str, seed: int, per_20k: float | None, attribute_blend: float | None = None):
+    kwargs = {} if attribute_blend is None else {"attribute_blend": attribute_blend}
     if per_20k:
         accounts = fraud.FraudConfig(scale=scale).num_accounts
         n = max(1, round(per_20k * accounts / 20_000))
@@ -194,11 +194,17 @@ def _bank(scale: float, hardness: str, seed: int, per_20k: float | None):
 
 
 def _commit() -> str | None:
+    """HEAD, with ``+dirty`` when the working tree has uncommitted changes, so a sealed file
+    never names a commit that is not the code that produced it."""
+    here = Path(__file__).resolve().parent
     try:
-        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent, capture_output=True,
-                              text=True, check=True).stdout.strip()
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=here, capture_output=True, text=True,
+                              check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=here,
+                               capture_output=True, text=True, check=True).stdout.strip()
     except Exception:
         return None
+    return f"{head}+dirty" if dirty else head
 
 
 def _log(row: dict) -> None:
@@ -302,6 +308,58 @@ def calibrate(args) -> None:
     print(f"sealed {args.out} sha256={payload['sha256'][:16]}...", file=sys.stderr)
 
 
+#: Own-feature signal round 2 targets, as the best single own-feature AUC (the profile
+#: datasets are matched on). 0.85 is where Elliptic sits; 0.70 is halfway from the
+#: round-1 worlds (about 0.55).
+BLEND_TARGETS = (0.70, 0.85)
+
+
+def calibrate_blend(args) -> None:
+    """Own-feature signal against ``attribute_blend``, on GraphFaker only, to fix the levels
+    round 2 uses. The graph is the same at every blend; only account attributes move."""
+    blends = [float(b) for b in args.blends.split(",")]
+    arms = tuple(a for a in args.arms.split(",") if a)
+    rows = []
+    for hardness in args.hardness.split(","):
+        for seed in (int(s) for s in args.seeds.split(",")):
+            for blend in blends:
+                task = from_fraud_run(_bank(args.scale, hardness, seed, args.patterns_per_20k, blend), seed)
+                row = {"hardness": hardness, "seed": seed, "attribute_blend": blend, **hardness_profile(task)}
+                for r in run_arms(task, seed, arms, args.miss_cost, args.epochs, args.hidden):
+                    row[f"{r['model']}_auc"] = r["auc"]
+                rows.append(row)
+                _log(row)
+    table: dict[str, dict[str, dict[str, list[float]]]] = {}
+    for r in rows:
+        cell = table.setdefault(r["hardness"], {}).setdefault(str(r["attribute_blend"]), {})
+        for key, value in r.items():
+            if key not in ("hardness", "seed", "attribute_blend"):
+                cell.setdefault(key, []).append(value)
+    chosen = {}
+    for target in BLEND_TARGETS:
+        gap = {b: float(np.mean([abs(np.mean(table[h][str(b)]["own"]) - target) for h in table])) for b in blends}
+        best = min(blends, key=lambda b: (gap[b], b))
+        chosen[str(target)] = {"attribute_blend": best, "mean_gap": round(gap[best], 4)}
+    payload = agreement.seal({
+        "kind": "blend-calibration",
+        "created_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "graphfaker_version": graphfaker.__version__,
+        "git_commit": _commit(),
+        "worlds": {"scale": args.scale, "seeds": args.seeds, "patterns_per_20k": args.patterns_per_20k,
+                   "hardness": args.hardness, "blends": blends},
+        "measure": "own: best single own-feature AUC on train and validation nodes (hardness_profile)",
+        "targets": list(BLEND_TARGETS),
+        "rule": "per target, the blend whose mean own AUC is closest to it, averaged over hardness levels",
+        "chosen": chosen,
+        "table": table,
+        "rows": rows,
+    })  # fmt: skip
+    args.out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    print(f"sealed {args.out} sha256={payload['sha256'][:16]}...", file=sys.stderr)
+    for target, c in chosen.items():
+        print(f"target own AUC {target}: attribute_blend {c['attribute_blend']} (mean gap {c['mean_gap']})")
+
+
 def _load_predictions(path: Path) -> dict:
     payload = json.loads(path.read_text(encoding="utf-8"))
     if payload.get("kind") != "predictions" or not agreement.verify_seal(payload):
@@ -400,6 +458,18 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--hidden", type=int, default=64)
     k.add_argument("--out", type=Path, default=Path("calibration.json"))
 
+    b = sub.add_parser("calibrate-blend", help="own-feature signal against attribute_blend, GraphFaker only")
+    b.add_argument("--scale", type=float, default=0.01)
+    b.add_argument("--hardness", default="low,medium,high")
+    b.add_argument("--seeds", default="1,2")
+    b.add_argument("--blends", default="1,0.8,0.6,0.5,0.4,0.3,0.2,0.1,0")
+    b.add_argument("--patterns-per-20k", type=float, default=2.0)
+    b.add_argument("--arms", default="logistic,mlp")
+    b.add_argument("--miss-cost", type=float, default=20.0)
+    b.add_argument("--epochs", type=int, default=80)
+    b.add_argument("--hidden", type=int, default=64)
+    b.add_argument("--out", type=Path, default=Path("blend_calibration.json"))
+
     p = sub.add_parser("predict", help="run GraphFaker worlds and seal the predictions")
     p.add_argument("--scale", type=float, default=0.01)
     p.add_argument("--hardness", default="low,medium,high")
@@ -426,7 +496,7 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--observed", nargs="+", required=True)
     c.add_argument("--out", type=Path, default=None)
 
-    for parser in (k, p, o):
+    for parser in (k, b, p, o):
         # torch's default takes every core, and on these graphs the threads fight: on a
         # 16-core machine a 5,000-account calibration took 75 s at the default and 10 s at 2,
         # with identical results. The paper's runs used 4.
@@ -434,7 +504,7 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     if getattr(args, "threads", 0):
         torch.set_num_threads(args.threads)
-    {"calibrate": calibrate, "predict": predict, "observe": observe, "compare": compare}[args.step](args)
+    {"calibrate": calibrate, "calibrate-blend": calibrate_blend, "predict": predict, "observe": observe, "compare": compare}[args.step](args)
 
 
 if __name__ == "__main__":

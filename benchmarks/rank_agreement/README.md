@@ -32,3 +32,8 @@ Observations, each run only against the committed predictions:
   (Run log) has the reading and the HI-Small decision.
 - `observed_ibm_hi_small.json`: AMLworld HI-Small, full file, seeds 1 to 3.
 - `compare_s001.json`, `compare_s001.md`: all three observations against `predictions_s001.json`.
+
+Round 2:
+
+- `blend_calibration_s001.json`: own-feature signal against `attribute_blend` at 100,000
+  accounts, hardness low, medium and high, seeds 1 and 2. GraphFaker only. Chose 0.5 and 0.2.
