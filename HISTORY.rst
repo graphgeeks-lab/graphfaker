@@ -2,8 +2,8 @@
 History
 =======
 
-Unreleased
-----------
+1.6.0 (2026-12-11)
+------------------
 
 **A pre-registered rank-agreement study** (``examples/rank_agreement_study.py``): do GraphFaker
 worlds order detection methods the way public labelled data does? ``predict`` runs six arms
@@ -22,6 +22,12 @@ GNN: with plain sum aggregation it collapsed on merchants receiving thousands of
 mean aggregation reversed the paper's edge-GNN-over-GraphSAGE cost order at high hardness. Sum
 with LayerNorm reverses it nowhere (``benchmarks/rank_agreement/calibration_s0002.json``). Every
 step defaults to 4 torch threads: the default of every core was 7x slower on 5,000 accounts.
+
+**Round 1 of the study has been run.** Predictions were sealed on 100,000-account banks at three
+hardness levels and three seeds, committed and pushed before any public data was opened, then
+scored on Elliptic (own features, all features) and AMLworld HI-Small. Results and the run log are
+in ``benchmarks/rank_agreement/`` and ``docs/rank-agreement.md``; the round 2 design is in
+``docs/rank-agreement-round2.md``.
 
 **A pharma R&D knowledge graph domain** (``graphfaker generate pharma``). Genes, pathways,
 diseases, compounds, trials, sites, sponsors and publications, drawn biology-first: hub genes,
@@ -56,6 +62,11 @@ generated graph the way SHACL checks RDF. A domain registers one with ``Domain(o
 ``graphfaker generate`` writes ``ontology.ttl`` next to the data. The pharma pack is the first to
 declare one: Biolink-aligned classes, therapeutic areas and a protein classification as nodes, and
 rules no shape can state.
+
+* Dependencies: filelock, soupsieve and tornado are upgraded in the lockfile for advisories
+  published after 1.5.1. ``orjson`` is no longer in the ``dev`` extra, since its current release
+  has open advisories and no fix; the Senzing reader still uses it when it is installed and falls
+  back to ``json`` otherwise.
 
 1.5.1 (2026-11-09)
 ------------------
