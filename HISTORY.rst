@@ -2,6 +2,61 @@
 History
 =======
 
+Unreleased
+----------
+
+**A pre-registered rank-agreement study** (``examples/rank_agreement_study.py``): do GraphFaker
+worlds order detection methods the way public labelled data does? ``predict`` runs six arms
+(logistic and MLP on own features; the same with hand-built neighbourhood features; a
+direction-aware GraphSAGE; an edge-aware GINE) on banks at each hardness and seals the pairwise
+predictions with a SHA-256. ``observe`` refuses to run without them and uses the same training and
+pricing code on Elliptic (local or all features) or an AMLworld transactions file. ``compare``
+gives agree, disagree, unresolved or no prediction per pair, per metric (AUC and priced cost), at
+each hardness and at the one whose single-feature profile is nearest. ``graphfaker.evaluation``
+holds the shared node-task format, the readers and the statistics, without torch. See
+``docs/rank-agreement.md``.
+
+A ``calibrate`` step checks the shared-format arms against the paper's heterogeneous ones on the
+same banks, GraphFaker only, and ``predict --calibration`` embeds it by hash. It changed the edge
+GNN: with plain sum aggregation it collapsed on merchants receiving thousands of payments, and
+mean aggregation reversed the paper's edge-GNN-over-GraphSAGE cost order at high hardness. Sum
+with LayerNorm reverses it nowhere (``benchmarks/rank_agreement/calibration_s0002.json``). Every
+step defaults to 4 torch threads: the default of every core was 7x slower on 5,000 accounts.
+
+**A pharma R&D knowledge graph domain** (``graphfaker generate pharma``). Genes, pathways,
+diseases, compounds, trials, sites, sponsors and publications, drawn biology-first: hub genes,
+pathway modules, a disease ontology per therapeutic area, and a drug pipeline whose trial outcomes
+depend on whether the target really drives the disease. The causal mechanisms are the ground truth
+(``mechanisms``, ``genes``, ``evidence``), and ``links`` is an answer key for gene-disease link
+prediction and drug repurposing, with random and hard negatives. Hardness controls how much of the
+truth is observed, how strongly observation follows study bias, and how much noise and literature
+hype imitate it. ``baseline_report`` and ``evidence_report`` measure what naive predictors get.
+See ``docs/domains/pharma.md``.
+
+**The pharma graph as it arrives** (``graphfaker generate pharma-sources``). The pharma knowledge
+graph projected through seven simulated sources (a gene registry, an older genome snapshot, a
+disease ontology, a literature miner, a chemistry database, a pipeline tracker and a trial
+registry), loaded side by side and unresolved. Each source has its own identifiers, names, gaps and
+mistakes: renamed genes, aliases that collide, disease synonyms, compound code names and INNs,
+company and site name variants, renamed sponsors, missing and conflicting values. ``--mess``
+sets how much. The ``crosswalk`` truth table maps every record to its entity, and ``conflicts``
+records every wrong value. ``evaluate_resolution`` scores any resolution as matching and by the
+cross-source paths it recovers, and ``resolution_report`` runs four name-based baselines.
+Keys are numbered per source and record ids and row order are shuffled. In the first draft, the
+registry's and the genome snapshot's keys shared a numbering, so matching on digits joined the two
+sources perfectly, renamed genes included, and an authority record's id was its entity's index.
+``tests/test_pharma_sources.py`` now fails if keys, ids or row positions resolve anything.
+
+**Ontologies.** ``graphfaker.schema.ontology`` declares what a domain's graph means: classes under an
+upper level, relationships with domain, range, cardinality, symmetry, transitivity and acyclicity,
+typed attributes with units and allowed values, and SKOS alignments to outside vocabularies. It
+exports OWL 2 in Turtle (with a run's own taxonomies written as classes) and JSON, and it checks a
+generated graph the way SHACL checks RDF. A domain registers one with ``Domain(ontology=...)``.
+``graphfaker ontology <domain>`` exports it, ``--check DIR`` validates a dataset, and
+``graphfaker generate`` writes ``ontology.ttl`` next to the data. The pharma pack is the first to
+declare one: Biolink-aligned classes, therapeutic areas and a protein classification as nodes, and
+rules no shape can state.
+
 1.5.1 (2026-11-09)
 ------------------
 

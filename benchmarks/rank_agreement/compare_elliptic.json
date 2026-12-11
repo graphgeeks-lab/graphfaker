@@ -1,0 +1,1113 @@
+{
+ "predictions_sha256": "cb81abf62ef687f185ca029912514df42a40343c49026dff355f3251251a12a7",
+ "datasets": {
+  "elliptic_local": {
+   "profile": {
+    "own": 0.8548,
+    "neighbourhood": 0.7643
+   },
+   "matched_hardness": "high",
+   "prevalence": 0.09761,
+   "test_positive": 1083,
+   "by_hardness": {
+    "low": {
+     "arms": [
+      "graphsage",
+      "logistic",
+      "logistic_nbr",
+      "mlp",
+      "mlp_nbr"
+     ],
+     "auc": {
+      "predicted_order": [
+       "mlp_nbr",
+       "graphsage",
+       "logistic_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "observed_order": [
+       "graphsage",
+       "logistic_nbr",
+       "mlp_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "kendall_tau": 0.6,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "graphsage",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "mlp",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "mlp_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 6,
+       "disagree": 1,
+       "unresolved": 2,
+       "no prediction": 1
+      },
+      "agreement": 0.857
+     },
+     "cost_ratio": {
+      "predicted_order": [
+       "mlp_nbr",
+       "graphsage",
+       "logistic_nbr",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "logistic_nbr",
+       "graphsage",
+       "mlp_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "kendall_tau": 0.2,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "mlp",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "mlp_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 4,
+       "disagree": 1,
+       "unresolved": 3,
+       "no prediction": 2
+      },
+      "agreement": 0.8
+     }
+    },
+    "medium": {
+     "arms": [
+      "graphsage",
+      "logistic",
+      "logistic_nbr",
+      "mlp",
+      "mlp_nbr"
+     ],
+     "auc": {
+      "predicted_order": [
+       "logistic_nbr",
+       "mlp_nbr",
+       "graphsage",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "graphsage",
+       "logistic_nbr",
+       "mlp_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "kendall_tau": 0.4,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "logistic",
+        "observed": "mlp",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "mlp_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 5,
+       "disagree": 1,
+       "unresolved": 1,
+       "no prediction": 3
+      },
+      "agreement": 0.833
+     },
+     "cost_ratio": {
+      "predicted_order": [
+       "logistic_nbr",
+       "mlp_nbr",
+       "graphsage",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "logistic_nbr",
+       "graphsage",
+       "mlp_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "kendall_tau": 0.6,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "logistic_nbr",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "mlp",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "mlp_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 4,
+       "disagree": 0,
+       "unresolved": 2,
+       "no prediction": 4
+      },
+      "agreement": 1.0
+     }
+    },
+    "high": {
+     "arms": [
+      "graphsage",
+      "logistic",
+      "logistic_nbr",
+      "mlp",
+      "mlp_nbr"
+     ],
+     "auc": {
+      "predicted_order": [
+       "logistic_nbr",
+       "mlp_nbr",
+       "graphsage",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "graphsage",
+       "logistic_nbr",
+       "mlp_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "kendall_tau": 0.4,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "mlp",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "mlp_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 5,
+       "disagree": 0,
+       "unresolved": 1,
+       "no prediction": 4
+      },
+      "agreement": 1.0
+     },
+     "cost_ratio": {
+      "predicted_order": [
+       "mlp_nbr",
+       "logistic_nbr",
+       "graphsage",
+       "mlp",
+       "logistic"
+      ],
+      "observed_order": [
+       "logistic_nbr",
+       "graphsage",
+       "mlp_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "kendall_tau": 0.6,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "logistic_nbr",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "mlp",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "mlp_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 3,
+       "disagree": 0,
+       "unresolved": 1,
+       "no prediction": 6
+      },
+      "agreement": 1.0
+     }
+    }
+   }
+  },
+  "elliptic_all": {
+   "profile": {
+    "own": 0.8548,
+    "neighbourhood": 0.7643
+   },
+   "matched_hardness": "high",
+   "prevalence": 0.09761,
+   "test_positive": 1083,
+   "by_hardness": {
+    "low": {
+     "arms": [
+      "graphsage",
+      "logistic",
+      "logistic_nbr",
+      "mlp",
+      "mlp_nbr"
+     ],
+     "auc": {
+      "predicted_order": [
+       "mlp_nbr",
+       "graphsage",
+       "logistic_nbr",
+       "mlp",
+       "logistic"
+      ],
+      "observed_order": [
+       "graphsage",
+       "logistic_nbr",
+       "logistic",
+       "mlp",
+       "mlp_nbr"
+      ],
+      "kendall_tau": 0.0,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "graphsage",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 4,
+       "disagree": 1,
+       "unresolved": 4,
+       "no prediction": 1
+      },
+      "agreement": 0.8
+     },
+     "cost_ratio": {
+      "predicted_order": [
+       "mlp_nbr",
+       "graphsage",
+       "logistic_nbr",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "logistic",
+       "graphsage",
+       "mlp",
+       "logistic_nbr",
+       "mlp_nbr"
+      ],
+      "kendall_tau": -0.4,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "graphsage",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "logistic",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "logistic",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 0,
+       "disagree": 4,
+       "unresolved": 4,
+       "no prediction": 2
+      },
+      "agreement": 0.0
+     }
+    },
+    "medium": {
+     "arms": [
+      "graphsage",
+      "logistic",
+      "logistic_nbr",
+      "mlp",
+      "mlp_nbr"
+     ],
+     "auc": {
+      "predicted_order": [
+       "logistic_nbr",
+       "mlp_nbr",
+       "graphsage",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "graphsage",
+       "logistic_nbr",
+       "logistic",
+       "mlp",
+       "mlp_nbr"
+      ],
+      "kendall_tau": 0.2,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "logistic",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 3,
+       "disagree": 0,
+       "unresolved": 4,
+       "no prediction": 3
+      },
+      "agreement": 1.0
+     },
+     "cost_ratio": {
+      "predicted_order": [
+       "logistic_nbr",
+       "mlp_nbr",
+       "graphsage",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "logistic",
+       "graphsage",
+       "mlp",
+       "logistic_nbr",
+       "mlp_nbr"
+      ],
+      "kendall_tau": -0.4,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "logistic_nbr",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "logistic",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "logistic",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 0,
+       "disagree": 2,
+       "unresolved": 4,
+       "no prediction": 4
+      },
+      "agreement": 0.0
+     }
+    },
+    "high": {
+     "arms": [
+      "graphsage",
+      "logistic",
+      "logistic_nbr",
+      "mlp",
+      "mlp_nbr"
+     ],
+     "auc": {
+      "predicted_order": [
+       "logistic_nbr",
+       "mlp_nbr",
+       "graphsage",
+       "logistic",
+       "mlp"
+      ],
+      "observed_order": [
+       "graphsage",
+       "logistic_nbr",
+       "logistic",
+       "mlp",
+       "mlp_nbr"
+      ],
+      "kendall_tau": 0.2,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "graphsage",
+        "observed": "graphsage",
+        "verdict": "agree"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic_nbr",
+        "verdict": "agree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 3,
+       "disagree": 0,
+       "unresolved": 3,
+       "no prediction": 4
+      },
+      "agreement": 1.0
+     },
+     "cost_ratio": {
+      "predicted_order": [
+       "mlp_nbr",
+       "logistic_nbr",
+       "graphsage",
+       "mlp",
+       "logistic"
+      ],
+      "observed_order": [
+       "logistic",
+       "graphsage",
+       "mlp",
+       "logistic_nbr",
+       "mlp_nbr"
+      ],
+      "kendall_tau": -0.8,
+      "pairs": [
+       {
+        "pair": "graphsage|logistic",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|logistic_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp",
+        "predicted": "tie",
+        "observed": "tie",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "graphsage|mlp_nbr",
+        "predicted": "tie",
+        "observed": "graphsage",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic_nbr|mlp",
+        "predicted": "logistic_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       },
+       {
+        "pair": "logistic_nbr|mlp_nbr",
+        "predicted": "tie",
+        "observed": "logistic_nbr",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|logistic_nbr",
+        "predicted": "logistic_nbr",
+        "observed": "logistic",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "logistic|mlp",
+        "predicted": "tie",
+        "observed": "logistic",
+        "verdict": "no prediction"
+       },
+       {
+        "pair": "logistic|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "logistic",
+        "verdict": "disagree"
+       },
+       {
+        "pair": "mlp|mlp_nbr",
+        "predicted": "mlp_nbr",
+        "observed": "tie",
+        "verdict": "unresolved"
+       }
+      ],
+      "counts": {
+       "agree": 0,
+       "disagree": 2,
+       "unresolved": 2,
+       "no prediction": 6
+      },
+      "agreement": 0.0
+     }
+    }
+   }
+  }
+ }
+}

@@ -101,6 +101,7 @@ run = fraud.generate(scale=0.01, hardness="medium", seed=42)                    
 | `fraud` | a bank: customers, accounts, merchants, devices, counterparties; a realistic transaction process; eleven labelled laundering typologies with decoys and a measured hardness | `graphfaker fraud` or `graphfaker generate fraud` |
 | `coordination` | a social platform: accounts, topics, devices; follows, posts, reshares and replies over time; eight labelled coordination playbooks, **organic bursts that look exactly like them**, and a measured tradecraft level | `graphfaker generate coordination` |
 | `supply_chain` | a supplier network in tiers with plants, warehouses, customers, products, carriers and the officers of the few companies that have any; orders, shipments, invoices and deliveries over time; four labelled procurement patterns, **legitimate structures that leave the same trace**, and a measured hardness level | `graphfaker generate supply_chain` |
+| `pharma` | an R&D knowledge graph: genes, pathways, diseases, compounds, trials, sites, sponsors and literature; the genes that drive each disease recorded as truth, **partly hidden, with noise and literature hype that imitate them**; hidden links and hard negatives for link prediction and drug repurposing | `graphfaker generate pharma` |
 | your own | a `GraphSchema`, or a process with injected patterns | [docs/adding-a-domain.md](docs/adding-a-domain.md) |
 
 Real-world sources, loaded rather than generated:
