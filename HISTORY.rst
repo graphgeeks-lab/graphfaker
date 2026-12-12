@@ -2,6 +2,17 @@
 History
 =======
 
+Unreleased
+----------
+
+**Own-feature signal for fraud banks** (``attribute_blend``). A new fraud setting moves how much an
+account's own attributes give it away, independently of hardness. At 1, the default at every
+level, nothing changes. Lower it and fraud accounts take on a risk profile (recently opened,
+mostly checking or business, often dormant, low balance) with probability ``1 - attribute_blend``.
+The transactions are identical at every value, so it moves only what the account itself says.
+``graphfaker fraud --attribute-blend`` or ``FraudConfig(attribute_blend=...)``; see
+``docs/fraud-generation.md``.
+
 1.6.0 (2026-12-11)
 ------------------
 

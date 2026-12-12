@@ -1,0 +1,1022 @@
+{
+ "kind": "blend-calibration",
+ "created_at": "2026-12-11T17:40:38+00:00",
+ "graphfaker_version": "1.6.0",
+ "git_commit": "59aaf493c1879b154bd56b3f18610a7eaefa5862+dirty",
+ "worlds": {
+  "scale": 0.01,
+  "seeds": "1,2",
+  "patterns_per_20k": 2.0,
+  "hardness": "low,medium,high",
+  "blends": [
+   1.0,
+   0.8,
+   0.6,
+   0.5,
+   0.4,
+   0.3,
+   0.2,
+   0.1,
+   0.0
+  ]
+ },
+ "measure": "own: best single own-feature AUC on train and validation nodes (hardness_profile)",
+ "targets": [
+  0.7,
+  0.85
+ ],
+ "rule": "per target, the blend whose mean own AUC is closest to it, averaged over hardness levels",
+ "chosen": {
+  "0.7": {
+   "attribute_blend": 0.5,
+   "mean_gap": 0.0194
+  },
+  "0.85": {
+   "attribute_blend": 0.2,
+   "mean_gap": 0.0193
+  }
+ },
+ "table": {
+  "low": {
+   "1.0": {
+    "own": [
+     0.5553,
+     0.5549
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.5714095836102391,
+     0.5567838055863669
+    ],
+    "mlp_auc": [
+     0.576078404412158,
+     0.5640615299759084
+    ]
+   },
+   "0.8": {
+    "own": [
+     0.5948,
+     0.6206
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.6365526197187402,
+     0.6028972702345127
+    ],
+    "mlp_auc": [
+     0.6607797664061843,
+     0.6262941753906824
+    ]
+   },
+   "0.6": {
+    "own": [
+     0.6833,
+     0.6963
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.6900902139621575,
+     0.6492769504963485
+    ],
+    "mlp_auc": [
+     0.7393592593441347,
+     0.6882311437947009
+    ]
+   },
+   "0.5": {
+    "own": [
+     0.7295,
+     0.7312
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.7391714981934291,
+     0.7156051856918447
+    ],
+    "mlp_auc": [
+     0.7808599735698298,
+     0.7754121254606002
+    ]
+   },
+   "0.4": {
+    "own": [
+     0.7758,
+     0.7799
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.7826515724423464,
+     0.7423521857926816
+    ],
+    "mlp_auc": [
+     0.8246023634377553,
+     0.8269713926797236
+    ]
+   },
+   "0.3": {
+    "own": [
+     0.8233,
+     0.8191
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.8268903300715754,
+     0.8023188853022254
+    ],
+    "mlp_auc": [
+     0.8669117186485474,
+     0.8720552270592911
+    ]
+   },
+   "0.2": {
+    "own": [
+     0.8699,
+     0.8705
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9255
+    ],
+    "logistic_auc": [
+     0.8819475827088634,
+     0.8639387640306107
+    ],
+    "mlp_auc": [
+     0.9141884180855696,
+     0.8991469558783688
+    ]
+   },
+   "0.1": {
+    "own": [
+     0.9196,
+     0.9093
+    ],
+    "neighbourhood": [
+     0.9215,
+     0.9338
+    ],
+    "logistic_auc": [
+     0.9348534500538533,
+     0.9196156411468198
+    ],
+    "mlp_auc": [
+     0.9555844810596511,
+     0.9480433076462347
+    ]
+   },
+   "0.0": {
+    "own": [
+     0.9556,
+     0.9586
+    ],
+    "neighbourhood": [
+     0.9521,
+     0.9563
+    ],
+    "logistic_auc": [
+     0.9816397399760143,
+     0.9733195158368677
+    ],
+    "mlp_auc": [
+     0.9836175722437381,
+     0.982737443674061
+    ]
+   }
+  },
+  "medium": {
+   "1.0": {
+    "own": [
+     0.5546,
+     0.5511
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8063
+    ],
+    "logistic_auc": [
+     0.5945159707512058,
+     0.5478480423870203
+    ],
+    "mlp_auc": [
+     0.535376201247023,
+     0.5310941053801659
+    ]
+   },
+   "0.8": {
+    "own": [
+     0.5874,
+     0.608
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8063
+    ],
+    "logistic_auc": [
+     0.6313617922665422,
+     0.5873206701989183
+    ],
+    "mlp_auc": [
+     0.6566016826434018,
+     0.5725953865940533
+    ]
+   },
+   "0.6": {
+    "own": [
+     0.6838,
+     0.6828
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8063
+    ],
+    "logistic_auc": [
+     0.661041898538757,
+     0.6738990806442171
+    ],
+    "mlp_auc": [
+     0.7130173889108294,
+     0.6890395220945296
+    ]
+   },
+   "0.5": {
+    "own": [
+     0.7263,
+     0.7289
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8063
+    ],
+    "logistic_auc": [
+     0.7113115283811439,
+     0.7301261634390713
+    ],
+    "mlp_auc": [
+     0.756809918740052,
+     0.7497092859129666
+    ]
+   },
+   "0.4": {
+    "own": [
+     0.7811,
+     0.7641
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8063
+    ],
+    "logistic_auc": [
+     0.7953953493938415,
+     0.7421903448218706
+    ],
+    "mlp_auc": [
+     0.8279524647255233,
+     0.757911955458199
+    ]
+   },
+   "0.3": {
+    "own": [
+     0.832,
+     0.8171
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8063
+    ],
+    "logistic_auc": [
+     0.7974858483227419,
+     0.792996548725235
+    ],
+    "mlp_auc": [
+     0.8414011656434377,
+     0.7842147818983928
+    ]
+   },
+   "0.2": {
+    "own": [
+     0.8714,
+     0.8675
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8121
+    ],
+    "logistic_auc": [
+     0.8453241422228606,
+     0.8470250819567686
+    ],
+    "mlp_auc": [
+     0.870083653466413,
+     0.8651464758718962
+    ]
+   },
+   "0.1": {
+    "own": [
+     0.9201,
+     0.9064
+    ],
+    "neighbourhood": [
+     0.7949,
+     0.8298
+    ],
+    "logistic_auc": [
+     0.8963137423856198,
+     0.924117537065075
+    ],
+    "mlp_auc": [
+     0.9143287976160557,
+     0.9222020614412892
+    ]
+   },
+   "0.0": {
+    "own": [
+     0.9564,
+     0.956
+    ],
+    "neighbourhood": [
+     0.8054,
+     0.841
+    ],
+    "logistic_auc": [
+     0.976768510872557,
+     0.9773255961516447
+    ],
+    "mlp_auc": [
+     0.9800849699015067,
+     0.9795777562414825
+    ]
+   }
+  },
+  "high": {
+   "1.0": {
+    "own": [
+     0.5529,
+     0.554
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.5853171617579502,
+     0.5608261049341615
+    ],
+    "mlp_auc": [
+     0.5748719577781122,
+     0.5175488201975611
+    ]
+   },
+   "0.8": {
+    "own": [
+     0.5785,
+     0.5747
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.5881057075820582,
+     0.5814061402628674
+    ],
+    "mlp_auc": [
+     0.5476831383938772,
+     0.599790672856791
+    ]
+   },
+   "0.6": {
+    "own": [
+     0.6547,
+     0.6442
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.6113539395126394,
+     0.6427643040214526
+    ],
+    "mlp_auc": [
+     0.6350520011050682,
+     0.6804811940008088
+    ]
+   },
+   "0.5": {
+    "own": [
+     0.7089,
+     0.6906
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.6528373901599563,
+     0.6557959447996571
+    ],
+    "mlp_auc": [
+     0.7064945053107765,
+     0.7362614810693471
+    ]
+   },
+   "0.4": {
+    "own": [
+     0.7695,
+     0.7422
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.682806395702017,
+     0.7256187844128047
+    ],
+    "mlp_auc": [
+     0.6983872213345053,
+     0.7825635202227958
+    ]
+   },
+   "0.3": {
+    "own": [
+     0.822,
+     0.8
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.7728041744192617,
+     0.7814469567755411
+    ],
+    "mlp_auc": [
+     0.7909788850752888,
+     0.8284467530730197
+    ]
+   },
+   "0.2": {
+    "own": [
+     0.861,
+     0.8756
+    ],
+    "neighbourhood": [
+     0.7338,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.845389962508887,
+     0.8706025338161386
+    ],
+    "mlp_auc": [
+     0.8611487296093807,
+     0.8834585951822833
+    ]
+   },
+   "0.1": {
+    "own": [
+     0.9075,
+     0.9083
+    ],
+    "neighbourhood": [
+     0.7669,
+     0.7514
+    ],
+    "logistic_auc": [
+     0.9097649659920815,
+     0.9259510931528591
+    ],
+    "mlp_auc": [
+     0.9257526287169663,
+     0.9434702700730592
+    ]
+   },
+   "0.0": {
+    "own": [
+     0.9527,
+     0.9541
+    ],
+    "neighbourhood": [
+     0.784,
+     0.7666
+    ],
+    "logistic_auc": [
+     0.9721623112805337,
+     0.9763211020610438
+    ],
+    "mlp_auc": [
+     0.9807305711403621,
+     0.981809668876991
+    ]
+   }
+  }
+ },
+ "rows": [
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 1.0,
+   "own": 0.5553,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.5714095836102391,
+   "mlp_auc": 0.576078404412158
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.8,
+   "own": 0.5948,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.6365526197187402,
+   "mlp_auc": 0.6607797664061843
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.6,
+   "own": 0.6833,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.6900902139621575,
+   "mlp_auc": 0.7393592593441347
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.5,
+   "own": 0.7295,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.7391714981934291,
+   "mlp_auc": 0.7808599735698298
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.4,
+   "own": 0.7758,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.7826515724423464,
+   "mlp_auc": 0.8246023634377553
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.3,
+   "own": 0.8233,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.8268903300715754,
+   "mlp_auc": 0.8669117186485474
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.2,
+   "own": 0.8699,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.8819475827088634,
+   "mlp_auc": 0.9141884180855696
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.1,
+   "own": 0.9196,
+   "neighbourhood": 0.9215,
+   "logistic_auc": 0.9348534500538533,
+   "mlp_auc": 0.9555844810596511
+  },
+  {
+   "hardness": "low",
+   "seed": 1,
+   "attribute_blend": 0.0,
+   "own": 0.9556,
+   "neighbourhood": 0.9521,
+   "logistic_auc": 0.9816397399760143,
+   "mlp_auc": 0.9836175722437381
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 1.0,
+   "own": 0.5549,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.5567838055863669,
+   "mlp_auc": 0.5640615299759084
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.8,
+   "own": 0.6206,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.6028972702345127,
+   "mlp_auc": 0.6262941753906824
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.6,
+   "own": 0.6963,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.6492769504963485,
+   "mlp_auc": 0.6882311437947009
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.5,
+   "own": 0.7312,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.7156051856918447,
+   "mlp_auc": 0.7754121254606002
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.4,
+   "own": 0.7799,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.7423521857926816,
+   "mlp_auc": 0.8269713926797236
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.3,
+   "own": 0.8191,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.8023188853022254,
+   "mlp_auc": 0.8720552270592911
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.2,
+   "own": 0.8705,
+   "neighbourhood": 0.9255,
+   "logistic_auc": 0.8639387640306107,
+   "mlp_auc": 0.8991469558783688
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.1,
+   "own": 0.9093,
+   "neighbourhood": 0.9338,
+   "logistic_auc": 0.9196156411468198,
+   "mlp_auc": 0.9480433076462347
+  },
+  {
+   "hardness": "low",
+   "seed": 2,
+   "attribute_blend": 0.0,
+   "own": 0.9586,
+   "neighbourhood": 0.9563,
+   "logistic_auc": 0.9733195158368677,
+   "mlp_auc": 0.982737443674061
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 1.0,
+   "own": 0.5546,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.5945159707512058,
+   "mlp_auc": 0.535376201247023
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.8,
+   "own": 0.5874,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.6313617922665422,
+   "mlp_auc": 0.6566016826434018
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.6,
+   "own": 0.6838,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.661041898538757,
+   "mlp_auc": 0.7130173889108294
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.5,
+   "own": 0.7263,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.7113115283811439,
+   "mlp_auc": 0.756809918740052
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.4,
+   "own": 0.7811,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.7953953493938415,
+   "mlp_auc": 0.8279524647255233
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.3,
+   "own": 0.832,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.7974858483227419,
+   "mlp_auc": 0.8414011656434377
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.2,
+   "own": 0.8714,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.8453241422228606,
+   "mlp_auc": 0.870083653466413
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.1,
+   "own": 0.9201,
+   "neighbourhood": 0.7949,
+   "logistic_auc": 0.8963137423856198,
+   "mlp_auc": 0.9143287976160557
+  },
+  {
+   "hardness": "medium",
+   "seed": 1,
+   "attribute_blend": 0.0,
+   "own": 0.9564,
+   "neighbourhood": 0.8054,
+   "logistic_auc": 0.976768510872557,
+   "mlp_auc": 0.9800849699015067
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 1.0,
+   "own": 0.5511,
+   "neighbourhood": 0.8063,
+   "logistic_auc": 0.5478480423870203,
+   "mlp_auc": 0.5310941053801659
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.8,
+   "own": 0.608,
+   "neighbourhood": 0.8063,
+   "logistic_auc": 0.5873206701989183,
+   "mlp_auc": 0.5725953865940533
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.6,
+   "own": 0.6828,
+   "neighbourhood": 0.8063,
+   "logistic_auc": 0.6738990806442171,
+   "mlp_auc": 0.6890395220945296
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.5,
+   "own": 0.7289,
+   "neighbourhood": 0.8063,
+   "logistic_auc": 0.7301261634390713,
+   "mlp_auc": 0.7497092859129666
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.4,
+   "own": 0.7641,
+   "neighbourhood": 0.8063,
+   "logistic_auc": 0.7421903448218706,
+   "mlp_auc": 0.757911955458199
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.3,
+   "own": 0.8171,
+   "neighbourhood": 0.8063,
+   "logistic_auc": 0.792996548725235,
+   "mlp_auc": 0.7842147818983928
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.2,
+   "own": 0.8675,
+   "neighbourhood": 0.8121,
+   "logistic_auc": 0.8470250819567686,
+   "mlp_auc": 0.8651464758718962
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.1,
+   "own": 0.9064,
+   "neighbourhood": 0.8298,
+   "logistic_auc": 0.924117537065075,
+   "mlp_auc": 0.9222020614412892
+  },
+  {
+   "hardness": "medium",
+   "seed": 2,
+   "attribute_blend": 0.0,
+   "own": 0.956,
+   "neighbourhood": 0.841,
+   "logistic_auc": 0.9773255961516447,
+   "mlp_auc": 0.9795777562414825
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 1.0,
+   "own": 0.5529,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.5853171617579502,
+   "mlp_auc": 0.5748719577781122
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.8,
+   "own": 0.5785,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.5881057075820582,
+   "mlp_auc": 0.5476831383938772
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.6,
+   "own": 0.6547,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.6113539395126394,
+   "mlp_auc": 0.6350520011050682
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.5,
+   "own": 0.7089,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.6528373901599563,
+   "mlp_auc": 0.7064945053107765
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.4,
+   "own": 0.7695,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.682806395702017,
+   "mlp_auc": 0.6983872213345053
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.3,
+   "own": 0.822,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.7728041744192617,
+   "mlp_auc": 0.7909788850752888
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.2,
+   "own": 0.861,
+   "neighbourhood": 0.7338,
+   "logistic_auc": 0.845389962508887,
+   "mlp_auc": 0.8611487296093807
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.1,
+   "own": 0.9075,
+   "neighbourhood": 0.7669,
+   "logistic_auc": 0.9097649659920815,
+   "mlp_auc": 0.9257526287169663
+  },
+  {
+   "hardness": "high",
+   "seed": 1,
+   "attribute_blend": 0.0,
+   "own": 0.9527,
+   "neighbourhood": 0.784,
+   "logistic_auc": 0.9721623112805337,
+   "mlp_auc": 0.9807305711403621
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 1.0,
+   "own": 0.554,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.5608261049341615,
+   "mlp_auc": 0.5175488201975611
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.8,
+   "own": 0.5747,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.5814061402628674,
+   "mlp_auc": 0.599790672856791
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.6,
+   "own": 0.6442,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.6427643040214526,
+   "mlp_auc": 0.6804811940008088
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.5,
+   "own": 0.6906,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.6557959447996571,
+   "mlp_auc": 0.7362614810693471
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.4,
+   "own": 0.7422,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.7256187844128047,
+   "mlp_auc": 0.7825635202227958
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.3,
+   "own": 0.8,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.7814469567755411,
+   "mlp_auc": 0.8284467530730197
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.2,
+   "own": 0.8756,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.8706025338161386,
+   "mlp_auc": 0.8834585951822833
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.1,
+   "own": 0.9083,
+   "neighbourhood": 0.7514,
+   "logistic_auc": 0.9259510931528591,
+   "mlp_auc": 0.9434702700730592
+  },
+  {
+   "hardness": "high",
+   "seed": 2,
+   "attribute_blend": 0.0,
+   "own": 0.9541,
+   "neighbourhood": 0.7666,
+   "logistic_auc": 0.9763211020610438,
+   "mlp_auc": 0.981809668876991
+  }
+ ],
+ "sha256": "ba5b7c061a77ef6067f561da78a07d9efd1f468a1c290fca647b176047ed5f31"
+}

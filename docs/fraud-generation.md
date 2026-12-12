@@ -102,6 +102,22 @@ Structuring is treated specially. Blending its amounts into the legitimate distr
 
 Mule accounts are made "fresh" (opened days before the pattern) with probability `1 − activity_camouflage`, and any legitimate transaction they had before that date is removed.
 
+### Own-feature signal: `attribute_blend`
+
+The six numbers above move what the transactions say. A seventh, `attribute_blend`, moves what an account's own attributes say, and nothing else. Every hardness level leaves it at 1: fraud accounts get their age, type, status and balance like everyone else, and own features carry almost no signal. Lower it and each fraud account, with probability `1 − attribute_blend`, gets a risk profile instead (`RISK_PROFILE` in `entities.py`): opened a few weeks before the period, mostly checking or business, often dormant, and holding a fraction of a normal balance. Decoys keep ordinary attributes.
+
+The transactions are identical at every value, because transaction rates are fixed before patterns are injected. So the two axes are independent: hardness sets how much the graph gives away, `attribute_blend` how much the account itself does. Real deployments differ on both. A bank with little customer data looks like the default; one with rich KYC features looks like a low blend.
+
+```bash
+graphfaker fraud --scale 0.01 --hardness high --attribute-blend 0.3 --seed 1 --out ./bank
+```
+
+```python
+fraud.generate(scale=0.01, hardness="high", attribute_blend=0.3, seed=1)
+```
+
+The value is recorded in the manifest with the rest of `FraudConfig`.
+
 ## Step 5: assembly (`generate.py`)
 
 Legitimate and injected transactions are numbered in time order across all three channels, `tx_0, tx_1, ...`, so ids increase with time like a real ledger and do not reveal which rows were injected. The rows themselves stay in generation order (a block of accounts at a time, then the injected rows), so sort by `timestamp` when you want time order. The `PAYS`, `TRANSFERS` and `WIRES` tables carry no labels.
