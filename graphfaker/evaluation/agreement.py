@@ -32,6 +32,12 @@ import numpy as np
 
 #: metric -> True when higher is better.
 METRICS = {"auc": True, "cost_ratio": False}
+#: Arms that use no graph at all. Every other arm is graph-aware, the hand-built
+#: neighbourhood-feature arms included.
+OWN_ARMS = frozenset({"logistic", "mlp"})
+#: How a pair is decided: ``range`` (round 1) when the seed ranges do not overlap,
+#: ``paired`` (round 2) when every seed, paired by index, favours the same arm.
+RULES = ("range", "paired")
 
 
 def per_arm(rows: list[dict], miss_cost: float) -> dict[str, dict[str, list[float]]]:
@@ -50,14 +56,23 @@ def per_arm(rows: list[dict], miss_cost: float) -> dict[str, dict[str, list[floa
     return out
 
 
-def pairwise(values: dict[str, dict[str, list[float]]], metric: str) -> dict[str, str]:
-    """For each pair ``a|b`` (sorted), ``a``, ``b`` or ``tie`` by seed ranges.
+def pairwise(values: dict[str, dict[str, list[float]]], metric: str, rule: str = "range") -> dict[str, str]:
+    """For each pair ``a|b`` (sorted), ``a``, ``b`` or ``tie``.
 
-    ``a`` means a is better on every seed than b is on any: the ranges do not overlap.
+    ``range``: ``a`` when a is better on every seed than b is on any (the ranges do not
+    overlap). ``paired``: ``a`` when a is better than b on every seed, seed by seed; values
+    are paired by position, so both lists must come from the same seeds in the same order.
+    With five seeds the chance that all favour one arm when neither is better is 1 in 16
+    either way, 1 in 32 for a named arm.
     """
+    if rule not in RULES:
+        raise ValueError(f"rule is one of {RULES}, not {rule!r}")
     higher = METRICS[metric]
     out = {}
     for a, b in combinations(sorted(values), 2):
+        if rule == "paired":
+            out[f"{a}|{b}"] = _paired(values[a][metric], values[b][metric], a, b, higher)
+            continue
         va = [v for v in values[a][metric] if np.isfinite(v)]
         vb = [v for v in values[b][metric] if np.isfinite(v)]
         if not va or not vb:
@@ -68,6 +83,86 @@ def pairwise(values: dict[str, dict[str, list[float]]], metric: str) -> dict[str
         else:
             winner = a if max(va) < min(vb) else b if max(vb) < min(va) else "tie"
         out[f"{a}|{b}"] = winner
+    return out
+
+
+def _paired(va: list[float], vb: list[float], a: str, b: str, higher: bool) -> str:
+    x, y = np.asarray(va, dtype=float), np.asarray(vb, dtype=float)
+    if x.size != y.size or x.size < 2 or not (np.isfinite(x).all() and np.isfinite(y).all()):
+        return "tie"
+    diff = (x - y) if higher else (y - x)
+    if (diff > 0).all():
+        return a
+    if (diff < 0).all():
+        return b
+    return "tie"
+
+
+def pair_kind(pair: str) -> str:
+    """``own-own``, ``own-graph`` or ``graph-graph``: the claim lives in the last kind."""
+    a, b = pair.split("|")
+    own = (a in OWN_ARMS) + (b in OWN_ARMS)
+    return {2: "own-own", 1: "own-graph", 0: "graph-graph"}[own]
+
+
+def score(calls: dict[str, str], observed: dict[str, str], kind: str | None = None) -> dict[str, int]:
+    """One predictor's calls against what a dataset decided, over the pairs it ran.
+
+    ``net`` is agreements minus disagreements: abstaining scores zero, so a predictor gains
+    nothing by calling every pair or by calling none. ``kind`` restricts to one
+    :func:`pair_kind`.
+    """
+    counts = {"agree": 0, "disagree": 0, "unresolved": 0, "no call": 0}
+    for pair, seen in observed.items():
+        if kind and pair_kind(pair) != kind:
+            continue
+        call = calls.get(pair, "tie")
+        if call == "tie":
+            counts["no call"] += 1
+        elif seen == "tie":
+            counts["unresolved"] += 1
+        else:
+            counts["agree" if call == seen else "disagree"] += 1
+    return {**counts, "decided": counts["agree"] + counts["disagree"], "net": counts["agree"] - counts["disagree"]}
+
+
+# ------------------------------------------------------------------ rival predictors
+
+#: Most elaborate first: the "the fancier model wins" prior.
+COMPLEXITY = ("edge_gnn_ports", "edge_gnn", "gat", "gin", "graphsage", "mlp_nbr", "logistic_nbr", "mlp", "logistic")
+
+
+def graph_first(arms: list[str]) -> dict[str, str]:
+    """Any graph-aware arm beats any own-features arm; no other call."""
+    out = {}
+    for a, b in combinations(sorted(arms), 2):
+        if pair_kind(f"{a}|{b}") == "own-graph":
+            out[f"{a}|{b}"] = b if a in OWN_ARMS else a
+        else:
+            out[f"{a}|{b}"] = "tie"
+    return out
+
+
+def from_order(order: list[str] | tuple[str, ...], arms: list[str]) -> dict[str, str]:
+    """Every pair of arms in ``order`` (best first) called by it; arms not in it get no call."""
+    rank = {a: i for i, a in enumerate(order)}
+    out = {}
+    for a, b in combinations(sorted(arms), 2):
+        if a in rank and b in rank:
+            out[f"{a}|{b}"] = a if rank[a] < rank[b] else b
+        else:
+            out[f"{a}|{b}"] = "tie"
+    return out
+
+
+def from_statements(statements: list[str], arms: list[str]) -> dict[str, str]:
+    """Calls written as ``"winner>loser"``, e.g. from a paper; every other pair gets no call."""
+    out = {f"{a}|{b}": "tie" for a, b in combinations(sorted(arms), 2)}
+    for s in statements:
+        winner, loser = (x.strip() for x in s.split(">"))
+        pair = "|".join(sorted((winner, loser)))
+        if pair in out:
+            out[pair] = winner
     return out
 
 
@@ -92,14 +187,19 @@ def kendall_tau(order_a: list[str], order_b: list[str]) -> float | None:
     return (concordant - discordant) / (concordant + discordant)
 
 
-def compare(predicted: dict[str, dict[str, list[float]]], observed: dict[str, dict[str, list[float]]]) -> dict[str, Any]:
-    """Pair by pair and as tau, per metric, over the arms both sides ran."""
+def compare(predicted: dict[str, dict[str, list[float]]], observed: dict[str, dict[str, list[float]]],
+            rule: str = "range", rivals: dict[str, dict[str, dict[str, str]]] | None = None) -> dict[str, Any]:
+    """Pair by pair and as tau, per metric, over the arms both sides ran.
+
+    ``rivals`` maps a predictor's name to its calls per metric; each is scored on the same
+    observed pairs as the worlds, over all pairs and over graph-vs-graph pairs.
+    """
     shared = sorted(set(predicted) & set(observed))
     p = {a: predicted[a] for a in shared}
     o = {a: observed[a] for a in shared}
-    result: dict[str, Any] = {"arms": shared}
+    result: dict[str, Any] = {"arms": shared, "rule": rule}
     for metric in METRICS:
-        pred, obs = pairwise(p, metric), pairwise(o, metric)
+        pred, obs = pairwise(p, metric, rule), pairwise(o, metric, rule)
         pairs = []
         for pair in sorted(pred):
             if pred[pair] == "tie":
@@ -118,12 +218,17 @@ def compare(predicted: dict[str, dict[str, list[float]]], observed: dict[str, di
             "pairs": pairs,
             "counts": counts,
             "agreement": round(counts["agree"] / decided, 3) if decided else None,
+            "scores": {
+                name: {"all": score(calls, obs), "graph-graph": score(calls, obs, "graph-graph")}
+                for name, calls in {"graphfaker": pred, **{k: v[metric] for k, v in (rivals or {}).items()}}.items()
+            },
         }
     return result
 
 
 def nearest_hardness(profiles: dict[str, dict[str, float]], target: dict[str, float]) -> str:
-    """The hardness level whose single-feature profile is closest to the dataset's."""
+    """The world (a hardness level, or a hardness and blend cell) whose single-feature
+    profile is closest to the dataset's, over the profile's coordinates."""
     def distance(p):
         return sum((p[k] - target[k]) ** 2 for k in target)
 

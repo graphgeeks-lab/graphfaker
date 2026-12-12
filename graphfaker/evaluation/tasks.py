@@ -238,8 +238,11 @@ def read_ibm_aml(path: str | Path, seed: int, split=DEFAULT_SPLIT, limit_rows: i
         (frame["from_bank"] != frame["to_bank"]).cast(pl.Float64).to_numpy(),
         fmt_x,
     ]))  # fmt: skip
+    # Named after the file (HI-Small_Trans.csv -> ibm_aml_hi_small), so HI and LI runs
+    # are told apart. Round 1's sealed observation predates this and is named "ibm_aml".
+    stem = path.stem.lower().removesuffix("_trans").replace("-", "_")
     return NodeTask(
-        name="ibm_aml",
+        name=f"ibm_aml_{stem}",
         x=standardize(x),
         feature_names=[f"bank={b}" for b in bank_names],
         y=y,

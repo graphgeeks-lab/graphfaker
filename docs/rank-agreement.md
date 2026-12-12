@@ -120,7 +120,11 @@ Decisions are recorded here, and committed, before the run they govern.
 
   *Correction, 2026-12-11.* The first reason does not hold: Elliptic `local` has the same
   own-feature profile (best single feature 0.85, logistic 0.85) and agreed. What `all` adds is
-  the aggregated neighbour features. See the round 2 design.
+  the aggregated neighbour features. See the round 2 design. A second correction: on Elliptic the logistic arms
+  are deterministic and the split is fixed, so their three seeds are identical and their pair
+  (logistic against logistic with neighbourhood features) was "decided" by any difference at
+  all. At the matched hardness that is 2 of the 22 agreements and 1 of the 2 cost
+  disagreements. Round 2 scores each seed on a resample of the test nodes.
 - **2026-12-10, HI-Small decision, made before it is observed.** Run the full file
   (`HI-Small_Trans.csv`, 5,078,345 transactions), seeds 1 to 3. A memory probe on a GraphFaker
   world of similar size (500,000 accounts, 4.49M transactions; no real data) peaked at 10.5 GB.
