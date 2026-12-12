@@ -243,3 +243,18 @@ the new axis, the rivals, and the unseen datasets.
 - DGraph-Fin's terms: research use, registration, whether results may be published.
 - Whether to also seal predictions at 500,000 accounts, to check world size does not change
   the ranking.
+
+## Run log
+
+Decisions are recorded here, and committed, before the run they govern.
+
+- **2026-12-12, predictions sealed.** `predictions_r2.json` (sha `666ff61c…`), run from `c480b11`,
+  pushed at 15:33:24 UTC in `905b548`.
+- **2026-12-12, Elliptic observed** (own and all features, seeds 1-5), after the push.
+- **2026-12-12, HI-Small observation started** on the full file, seeds 1-5.
+- **2026-12-12, LI-Small window, decided before any LI-Small observation.** LI-Small has
+  6,924,049 transactions, 36% more than HI-Small, and gat may not fit in memory. It runs on the
+  full file, seeds 1-5. If, and only if, that run fails for memory, it is rerun once on the
+  earliest 5,078,345 transactions (HI-Small's size, which is known to fit) and reported as a
+  time window. No other window is allowed. This replaces the gat-at-hidden-32 fallback for
+  LI-Small: a row window touches only LI-Small and keeps gat at the width the predictions used.
