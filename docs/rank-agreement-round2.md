@@ -251,10 +251,54 @@ Decisions are recorded here, and committed, before the run they govern.
 - **2026-12-12, predictions sealed.** `predictions_r2.json` (sha `666ff61c…`), run from `c480b11`,
   pushed at 15:33:24 UTC in `905b548`.
 - **2026-12-12, Elliptic observed** (own and all features, seeds 1-5), after the push.
-- **2026-12-12, HI-Small observation started** on the full file, seeds 1-5.
+- **2026-12-12, HI-Small observed** on the full file, seeds 1-5 (3 h 49 min, peak 12.1 GB).
 - **2026-12-12, LI-Small window, decided before any LI-Small observation.** LI-Small has
   6,924,049 transactions, 36% more than HI-Small, and gat may not fit in memory. It runs on the
   full file, seeds 1-5. If, and only if, that run fails for memory, it is rerun once on the
   earliest 5,078,345 transactions (HI-Small's size, which is known to fit) and reported as a
   time window. No other window is allowed. This replaces the gat-at-hidden-32 fallback for
   LI-Small: a row window touches only LI-Small and keeps gat at the width the predictions used.
+- **2026-12-13, LI-Small observed** on the full file, seeds 1-5 (5 h 18 min, peak 16.1 GB). The
+  full run fitted, so the 5,078,345-row fallback was not used.
+
+## Round 2 result
+
+Scored at each dataset's matched world (`high|blend=0.2` for both Elliptic variants, `high` for
+both AMLworld files), paired rule, five seeds, test resampling. Files: `compare_r2.json`,
+`compare_r2.md`.
+
+Net = agree − disagree, summed over the four datasets:
+
+| predictor | AUC: agree / disagree / net | cost: agree / disagree / net | graph–graph, both metrics: agree / disagree / net |
+|---|---|---|---|
+| graphfaker | 54 / 4 / 50 | 45 / 2 / 43 | 31 / 4 / 27 |
+| complexity | 83 / 11 / 72 | 69 / 13 / 56 | 75 / 21 / 54 |
+| graph_first | 41 / 0 / 41 | 34 / 2 / 32 | 0 / 0 / 0 |
+| round1_worlds | 21 / 0 / 21 | 14 / 2 / 12 | 0 / 0 / 0 |
+| literature | 1 / 0 / 1 | 2 / 0 / 2 | 1 / 0 / 1 |
+
+The pre-registered outcome is the negative one: the worlds did not beat the complexity rival
+on net score, on any dataset, on either metric (LI-Small graph–graph cost is a tie, 5 to 5).
+
+What holds:
+
+- When the worlds commit they are right 94% of the time (99 of 105), against 86% (152 of 176)
+  for the complexity rival; 89% against 78% on graph–graph pairs.
+- They beat graph_first, round1_worlds and the literature on every dataset.
+- Elliptic: gat's predicted lead held on both feature sets, and the graph-model order matched
+  exactly on AUC with own features.
+
+What failed:
+
+- The contested pair, edge_gnn against edge_gnn_ports on AUC, was unresolved on both AMLworld
+  files (within 0.003, seeds split), so it scored for no one. On cost edge_gnn_ports won on
+  HI-Small, as the literature said; the worlds had made no call.
+- gat and graphsage are over-rated by the worlds on AMLworld. In the `high` world gat has AUC
+  0.88; on HI-Small 0.72 and on LI-Small 0.71, below both neighbourhood-feature arms. All four
+  AMLworld disagreements are gat against those arms.
+
+Observed after the fact, and labelled so: the arms that held on AMLworld (gin, edge_gnn,
+edge_gnn_ports) sum neighbour messages; the two that collapsed (gat, graphsage) average them.
+A hypothesis to test, not a finding: AMLworld's signal sits in how many partners an account
+has, which averaging discards, while in the worlds the signal survives averaging. A round 3
+would vary that in the worlds and seal new predictions.
