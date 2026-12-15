@@ -61,6 +61,11 @@ def generate(
 
     # 3. Side effects of patterns on entities
     tables["Account"] = _apply_fresh_accounts(tables["Account"], pop, injection)
+    if config.profile.attribute_blend < 1.0:
+        # Its own stream, spawned after the others, so every other draw is the
+        # same as with the dial at 1 and only fraud accounts' attributes move.
+        (attribute_streams,) = root.spawn(1)
+        tables["Account"] = _apply_risk_profile(tables["Account"], injection, config, attribute_streams.rng)
     tables["Customer"] = _apply_identity_overrides(tables["Customer"], injection)
     uses = _apply_shared_devices(uses, tables, pop, injection, config)
     stripped = set(pop.account_ids.gather(list(injection.stripped_accounts)).to_list()) if injection.stripped_accounts else set()
@@ -144,6 +149,50 @@ def _apply_fresh_accounts(accounts: pl.DataFrame, pop: process.Population, injec
     for idx, day in injection.fresh_accounts.items():
         opened[idx] = day.astype("datetime64[D]").astype(dt.date)
     return accounts.with_columns(pl.Series("opened_at", opened, dtype=pl.Date))
+
+
+def _apply_risk_profile(
+    accounts: pl.DataFrame, injection: typologies.Injection, config: FraudConfig, rng: np.random.Generator
+) -> pl.DataFrame:
+    """Give each fraud account the risk profile with probability ``1 - attribute_blend``.
+
+    Decoys keep ordinary attributes: they are not fraud. Accounts a pattern
+    opened during the period keep that opening date.
+    """
+    members = np.array(sorted({idx for p in injection.patterns if p.is_fraud for idx in p.roles}), dtype=np.int64)
+    if members.size == 0:
+        return accounts
+    chosen = members[rng.random(members.size) >= config.profile.attribute_blend]
+    if chosen.size == 0:
+        return accounts
+    risk = entities.RISK_PROFILE
+    ages = rng.exponential(scale=risk["age_days"], size=chosen.size).astype(np.int64) + 1
+    types = rng.choice(list(risk["account_type"]), size=chosen.size, p=_weights(risk["account_type"]))
+    statuses = rng.choice(list(risk["status"]), size=chosen.size, p=_weights(risk["status"]))
+    mu, sigma = risk["balance_log_shift"]
+    shrink = rng.lognormal(mean=mu, sigma=sigma, size=chosen.size)
+
+    opened = accounts["opened_at"].to_list()
+    account_type = accounts["account_type"].to_list()
+    status = accounts["status"].to_list()
+    balance = accounts["balance"].to_list()
+    for k, idx in enumerate(chosen.tolist()):
+        if idx not in injection.fresh_accounts:
+            opened[idx] = config.period_start - dt.timedelta(days=int(ages[k]))
+        account_type[idx] = str(types[k])
+        status[idx] = str(statuses[k])
+        balance[idx] = round(float(balance[idx]) * float(shrink[k]), 2)
+    return accounts.with_columns(
+        pl.Series("opened_at", opened, dtype=pl.Date),
+        pl.Series("account_type", account_type, dtype=accounts["account_type"].dtype),
+        pl.Series("status", status, dtype=accounts["status"].dtype),
+        pl.Series("balance", balance, dtype=accounts["balance"].dtype),
+    )
+
+
+def _weights(table: dict[str, float]) -> np.ndarray:
+    w = np.array(list(table.values()), dtype=np.float64)
+    return w / w.sum()
 
 
 def _apply_identity_overrides(customers: pl.DataFrame, injection: typologies.Injection) -> pl.DataFrame:

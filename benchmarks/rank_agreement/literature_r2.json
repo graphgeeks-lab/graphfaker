@@ -1,0 +1,44 @@
+{
+ "_about": "Published orderings used as the 'literature' rival in round 2. Written from the papers' own tables, before round 2 is sealed or observed. A claim is included only where a paper's model maps onto one of our arms; every excluded claim is listed with the reason. Metrics differ from ours (both papers report minority-class F1 at a threshold; we score AUC and priced cost), so each claim applies to both metrics ('any'). Numbers checked against the PDFs.",
+ "elliptic_local": {
+  "any": ["mlp>logistic"],
+  "sources": [
+   "Weber et al. 2019, arXiv:1908.02591, Table 1: illicit F1 on test time steps 35-49, local features (LF): MLP 0.649, Logistic Regression 0.457."
+  ],
+  "excluded": [
+   "GCN and Skip-GCN outperform Logistic Regression (Section 4): GCN is not one of our arms, and Table 1 does not say which features it used.",
+   "Random Forest best: no Random Forest arm."
+  ]
+ },
+ "elliptic_all": {
+  "any": ["mlp>logistic"],
+  "sources": [
+   "Weber et al. 2019, arXiv:1908.02591, Table 1: illicit F1 on test time steps 35-49, all features (AF): MLP 0.653, Logistic Regression 0.481."
+  ],
+  "excluded": [
+   "GCN and Skip-GCN outperform Logistic Regression: GCN is not one of our arms.",
+   "Random Forest outperforms GCN (Section 5): neither is one of our arms."
+  ]
+ },
+ "ibm_aml_hi_small": {
+  "any": ["edge_gnn_ports>edge_gnn"],
+  "sources": [
+   "Egressy et al. 2024 (AAAI), arXiv:2306.11586, Table 2: minority-class F1 (%), AML Small HI, transaction classification, temporal 60-20-20 split: GIN+ReverseMP 46.79 +/- 4.97; +Ports (reverse MP and ports) 56.85 +/- 2.64. Our edge_gnn is a GIN with edge features and reverse message passing (separate weights per direction); edge_gnn_ports adds port numbers."
+  ],
+  "excluded": [
+   "Their task is transaction (edge) classification; ours labels accounts. The ports claim is kept because it is about what the architecture can see, not about the label.",
+   "LightGBM/XGBoost with graph features beat GIN (Altman et al. 2023, Egressy et al. 2024): their graph features (cycles, scatter-gather, fan patterns) are far richer than our hand-built neighbourhood features, so logistic_nbr and mlp_nbr do not stand in for them.",
+   "PNA, GIN+EU, Multi-PNA rows: not our arms.",
+   "GAT appears only in Egressy et al.'s synthetic Table 1, not on AML data; GraphSAGE is cited only for sampling."
+  ]
+ },
+ "ibm_aml_li_small": {
+  "any": ["edge_gnn_ports>edge_gnn"],
+  "sources": [
+   "Egressy et al. 2024 (AAAI), arXiv:2306.11586, Table 2: minority-class F1 (%), AML Small LI: GIN+ReverseMP 15.98 +/- 4.39; +Ports 23.80 +/- 4.07."
+  ],
+  "excluded": [
+   "As for HI-Small."
+  ]
+ }
+}

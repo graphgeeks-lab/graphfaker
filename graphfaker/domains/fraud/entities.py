@@ -58,6 +58,18 @@ ACCOUNT_TYPE_WEIGHTS = [55, 25, 8, 12]
 ACCOUNT_ACTIVITY = {"checking": 1.0, "savings": 0.15, "business": 2.5, "credit": 0.8}
 STATUS_ACTIVITY = {"active": 1.0, "dormant": 0.05, "closed": 0.0}
 
+#: What a fraud account looks like when ``attribute_blend`` gives it a risk
+#: profile: opened recently (days before the period, exponential), mostly
+#: checking or business, often dormant, and holding a fraction of a normal
+#: balance (a lognormal multiplier). Transaction rates are set before
+#: patterns are injected, so these change how an account looks, not what it does.
+RISK_PROFILE = {
+    "age_days": 45.0,
+    "account_type": {"checking": 50, "savings": 5, "business": 35, "credit": 10},
+    "status": {"active": 70, "dormant": 25, "closed": 5},
+    "balance_log_shift": (-2.0, 0.7),
+}
+
 #: Share of devices used by a second customer in the same region: households,
 #: shared family tablets. This is the innocent collision rate guilty sharing
 #: must be distinguishable from.

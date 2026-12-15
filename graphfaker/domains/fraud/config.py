@@ -92,7 +92,18 @@ class HardnessProfile(Camouflage):
     with fifteen sources is an outlier in a population where a typical account
     has three partners a quarter. Smaller rings are how real launderers stay
     under the radar, and how ``high`` keeps degree from being a giveaway.
+
+    ``attribute_blend``: 1 draws a fraud account's own attributes (age,
+    type, status, balance) like everyone else's; 0 gives every one of them a
+    risk profile (recently opened, business or checking, often dormant, low
+    balance). In between, each fraud account gets the profile with
+    probability ``1 - attribute_blend``. It only rewrites attributes: the
+    transactions are the same at every value, so it moves how much an
+    account's own features say without moving what the graph says. Every
+    hardness level leaves it at 1; set it with ``FraudConfig.attribute_blend``.
     """
+
+    attribute_blend: float = Field(default=1.0, ge=0.0, le=1.0)
 
     #: The dials are :class:`~graphfaker.schema.patterns.Camouflage`; these
     #: names are what a fraud reader calls them. ``amount_blend`` is the
@@ -156,6 +167,10 @@ class FraudConfig(BaseModel):
     patterns: dict[str, int] | None = None
     #: Latent regions; attributes and partner choice are conditioned on them.
     regions: int = Field(default=8, ge=1)
+    #: Override the hardness level's ``attribute_blend``: how much fraud
+    #: accounts' own attributes look like everyone else's (see
+    #: :class:`HardnessProfile`). ``None`` keeps the level's value.
+    attribute_blend: float | None = Field(default=None, ge=0.0, le=1.0)
 
     # ---------------------------------------------------------------- derived
 
@@ -204,7 +219,10 @@ class FraudConfig(BaseModel):
 
     @property
     def profile(self) -> HardnessProfile:
-        return HARDNESS_PROFILES[self.hardness]
+        profile = HARDNESS_PROFILES[self.hardness]
+        if self.attribute_blend is not None:
+            profile = profile.model_copy(update={"attribute_blend": self.attribute_blend})
+        return profile
 
     @property
     def period_end(self) -> dt.date:

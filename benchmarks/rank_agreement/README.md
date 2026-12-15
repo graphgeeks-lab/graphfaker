@@ -32,3 +32,11 @@ Observations, each run only against the committed predictions:
   (Run log) has the reading and the HI-Small decision.
 - `observed_ibm_hi_small.json`: AMLworld HI-Small, full file, seeds 1 to 3.
 - `compare_s001.json`, `compare_s001.md`: all three observations against `predictions_s001.json`.
+
+Round 2:
+
+- `blend_calibration_s001.json`: own-feature signal against `attribute_blend` at 100,000
+  accounts, hardness low, medium and high, seeds 1 and 2. GraphFaker only. Chose 0.5 and 0.2.
+- `literature_r2.json`: the literature rival, published orderings that map onto our arms
+  (Weber et al. 2019 for Elliptic, Egressy et al. 2024 for AMLworld), with sources and the
+  claims left out and why. Sealed into round 2's predictions with `--literature`.

@@ -197,8 +197,9 @@ def test_the_three_steps_end_to_end(tmp_path):
     preds = tmp_path / "predictions.json"
     study.main(["predict", "--scale", "0.0005", "--hardness", "low,high", "--seeds", "1",
                 "--patterns-per-20k", "8", "--epochs", "3", "--hidden", "8", "--calibration", str(cal),
-                "--threads", "2", "--out", str(preds)])
+                "--test-bootstrap", "--threads", "2", "--out", str(preds)])
     sealed = json.loads(preds.read_text())
+    assert sealed["protocol"]["test_bootstrap"] is True
     assert agreement.verify_seal(sealed) and set(sealed["levels"]) == {"low", "high"}
     assert sealed["calibration"]["sha256"] == calibration["sha256"]
     assert sealed["protocol"]["edge_gnn"] == study.EDGE_GNN
@@ -213,14 +214,38 @@ def test_the_three_steps_end_to_end(tmp_path):
     obs = json.loads((tmp_path / "ell.json").read_text())
     assert "edge_gnn" not in obs["values"], "Elliptic's edges carry no attributes"
     assert obs["predictions_sha256"] == sealed["sha256"]
+    assert all(r["test_bootstrap"] for r in obs["rows"]), "observe scores the way the predictions did"
 
     out = tmp_path / "comparison.json"
     study.main(["compare", "--predictions", str(preds), "--observed", str(tmp_path / "ell.json"),
                 str(tmp_path / "ibm.json"), "--out", str(out)])
     report = json.loads(out.read_text())
-    assert set(report["datasets"]) == {"elliptic_local", "ibm_aml"}
-    assert report["datasets"]["ibm_aml"]["matched_hardness"] in {"low", "high"}
-    assert (tmp_path / "comparison.md").read_text().count("| auc |") == 4
+    assert set(report["datasets"]) == {"elliptic_local", "ibm_aml_hi_tiny"}
+    assert report["datasets"]["ibm_aml_hi_tiny"]["matched_hardness"] in {"low", "high"}
+    md = (tmp_path / "comparison.md").read_text()
+    assert sum(line.startswith(("| low", "| high")) and "| auc |" in line for line in md.splitlines()) == 4
+    assert "| graph_first | auc |" in md and "| complexity | auc |" in md
+
+    # Round 2: a hardness by blend grid, the paired rule, and the sealed rivals (round 1's
+    # worlds and a literature file) scored next to the worlds.
+    lit = tmp_path / "literature.json"
+    lit.write_text(json.dumps({"elliptic_local": {"any": ["graphsage>logistic"], "sources": ["a paper"]}}))
+    preds2 = tmp_path / "predictions_r2.json"
+    study.main(["predict", "--scale", "0.0005", "--hardness", "low", "--blends", "1,0.2", "--seeds", "1,2",
+                "--patterns-per-20k", "8", "--epochs", "2", "--hidden", "8", "--arms", "logistic,graphsage,gin",
+                "--test-bootstrap", "--decision-rule", "paired", "--round1", str(preds), "--literature", str(lit),
+                "--threads", "2", "--out", str(preds2)])
+    r2 = json.loads(preds2.read_text())
+    assert agreement.verify_seal(r2) and set(r2["levels"]) == {"low", "low|blend=0.2"}
+    assert r2["protocol"]["decision_rule"] == "paired"
+    assert r2["rivals"]["round1"]["sha256"] == sealed["sha256"]
+    assert r2["rivals"]["literature"]["elliptic_local"]["auc"]["graphsage|logistic"] == "graphsage"
+    study.main(["observe", "--predictions", str(preds2), "--dataset", "elliptic", "--path", str(ell),
+                "--seeds", "1,2", "--threads", "2", "--out", str(tmp_path / "ell2.json")])
+    out2 = tmp_path / "comparison_r2.json"
+    study.main(["compare", "--predictions", str(preds2), "--observed", str(tmp_path / "ell2.json"), "--out", str(out2)])
+    scores = json.loads(out2.read_text())["datasets"]["elliptic_local"]["by_hardness"]["low"]["auc"]["scores"]
+    assert set(scores) == {"graphfaker", "graph_first", "complexity", "literature", "round1_worlds"}
 
     # A calibration edited after sealing is refused, and so is a prediction.
     calibration["summary"]["low"]["values"]["shared_edge_sum"]["auc"] = [1.0]
@@ -232,3 +257,156 @@ def test_the_three_steps_end_to_end(tmp_path):
     preds.write_text(json.dumps(sealed))
     with pytest.raises(SystemExit, match="edited after sealing"):
         study.main(["compare", "--predictions", str(preds), "--observed", str(tmp_path / "ell.json")])
+
+
+# ------------------------------------------------------------------ test bootstrap
+
+
+def _study():
+    pytest.importorskip("torch_geometric")
+    pytest.importorskip("sklearn")
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
+    import rank_agreement_study as study
+
+    return study
+
+
+def test_the_test_resample_is_per_seed_and_inside_the_test_split(tmp_path):
+    study = _study()
+    write_elliptic(tmp_path)
+    task = read_elliptic(tmp_path, features="local")
+    test = np.flatnonzero(task.masks["test"] & (task.y >= 0))
+    a, again, b = study.test_resample(task, 1), study.test_resample(task, 1), study.test_resample(task, 2)
+    assert np.array_equal(a, again)
+    assert not np.array_equal(a, b)
+    assert a.size == test.size and set(a.tolist()) <= set(test.tolist())
+    assert np.unique(a).size < a.size  # drawn with replacement
+
+
+def test_a_deterministic_arm_varies_across_seeds_on_a_fixed_split(tmp_path):
+    """Elliptic's split is by time, so without the resample logistic gives one number on every seed."""
+    study = _study()
+    write_elliptic(tmp_path)
+    task = read_elliptic(tmp_path, features="local")
+    plain = [study.run_arms(task, s, ("logistic",), 20.0, 2, 8)[0]["auc"] for s in (1, 2, 3)]
+    resampled = [study.run_arms(task, s, ("logistic",), 20.0, 2, 8, bootstrap=True)[0] for s in (1, 2, 3)]
+    assert len(set(plain)) == 1
+    assert len({r["auc"] for r in resampled}) > 1
+    assert all(r["test_bootstrap"] for r in resampled)
+
+
+# ------------------------------------------------------------------ round 2 arms
+
+
+def test_port_numbers_count_partners_in_order_of_first_contact():
+    study = _study()
+    from graphfaker.evaluation.tasks import NodeTask
+
+    # Node 0 pays 1 (day 2), 2 (day 1) and 1 again (day 3): its out-ports are 2 first, then 1.
+    # Node 1 receives from 2 (day 0), then from 0 twice: its in-ports are 2 first, then 0.
+    edge_index = np.array([[0, 0, 0, 2], [1, 2, 1, 1]])
+    days = np.array([[2.0], [1.0], [3.0], [0.0]])
+    task = NodeTask(name="t", x=np.zeros((4, 1)), feature_names=["x"], y=np.zeros(4, np.int64),
+                    edge_index=edge_index, edge_attr=days, edge_feature_names=["days"],
+                    masks={k: np.ones(4, bool) for k in ("train", "val", "test")})
+    ports = study.port_numbers(task)
+    assert ports.shape == (4, 2)
+    # Out-ports from node 0: edge to 2 (first contact) below both edges to 1, which share a port.
+    assert ports[1, 0] < ports[0, 0] == ports[2, 0]
+    # In-ports at node 1: 2 came first (day 0), then 0 (day 2); both edges from 0 share a port.
+    assert ports[3, 1] < ports[0, 1] == ports[2, 1]
+
+
+def test_the_round_two_arms_train_on_a_small_bank():
+    study = _study()
+    task = from_fraud_run(fraud.generate(scale=0.0005, seed=1, hardness="low",
+                                         patterns={t: 4 for t in fraud.config.TYPOLOGIES}), 1)
+    rows = study.run_arms(task, 1, ("gin", "gat", "edge_gnn_ports"), 20.0, 3, 8, bootstrap=True)
+    assert [r["model"] for r in rows] == ["gin", "gat", "edge_gnn_ports"]
+    assert all(0.0 <= r["auc"] <= 1.0 for r in rows)
+
+
+def test_edge_arms_are_skipped_without_edge_attributes(tmp_path):
+    study = _study()
+    write_elliptic(tmp_path)
+    task = read_elliptic(tmp_path, features="local")
+    rows = study.run_arms(task, 1, ("gin", "edge_gnn", "edge_gnn_ports"), 20.0, 2, 8)
+    assert [r["model"] for r in rows] == ["gin"]
+
+
+# ------------------------------------------------------------------ paired rule, rivals, scores
+
+
+def test_the_paired_rule_needs_every_seed():
+    v = {"a": {"auc": [0.70, 0.80, 0.90], "cost_ratio": [0.5, 0.5, 0.5]},
+         "b": {"auc": [0.69, 0.79, 0.89], "cost_ratio": [0.4, 0.6, 0.5]}}
+    # Ranges overlap (0.69-0.89 against 0.70-0.90), yet a wins on every seed.
+    assert agreement.pairwise(v, "auc", "range")["a|b"] == "tie"
+    assert agreement.pairwise(v, "auc", "paired")["a|b"] == "a"
+    assert agreement.pairwise(v, "cost_ratio", "paired")["a|b"] == "tie"
+    with pytest.raises(ValueError):
+        agreement.pairwise(v, "auc", "vibes")
+
+
+def test_the_paired_rule_refuses_unequal_or_single_seeds():
+    v = {"a": {"auc": [0.9]}, "b": {"auc": [0.1]}, "c": {"auc": [0.5, 0.6]}}
+    calls = agreement.pairwise(v, "auc", "paired")
+    assert set(calls.values()) == {"tie"}
+
+
+def test_pair_kinds():
+    assert agreement.pair_kind("logistic|mlp") == "own-own"
+    assert agreement.pair_kind("gat|logistic") == "own-graph"
+    assert agreement.pair_kind("logistic_nbr|mlp_nbr") == "graph-graph"
+
+
+def test_net_score_does_not_reward_abstaining_or_guessing():
+    observed = {"a|b": "a", "a|c": "c", "b|c": "tie"}
+    assert agreement.score({}, observed)["net"] == 0
+    guess = agreement.score({"a|b": "b", "a|c": "a", "b|c": "b"}, observed)
+    assert (guess["agree"], guess["disagree"], guess["unresolved"], guess["net"]) == (0, 2, 1, -2)
+    right = agreement.score({"a|b": "a", "a|c": "tie", "b|c": "b"}, observed)
+    assert (right["agree"], right["no call"], right["unresolved"], right["net"]) == (1, 1, 1, 1)
+
+
+def test_rivals_call_what_they_say():
+    arms = ["logistic", "mlp_nbr", "gat", "gin"]
+    gf = agreement.graph_first(arms)
+    assert gf["gat|logistic"] == "gat" and gf["gat|gin"] == "tie" and gf["logistic|mlp_nbr"] == "mlp_nbr"
+    cx = agreement.from_order(agreement.COMPLEXITY, arms)
+    assert cx["gat|gin"] == "gat" and cx["gin|mlp_nbr"] == "gin"
+    lit = agreement.from_statements(["gin > gat", "nonsense>gat"], arms)
+    assert lit["gat|gin"] == "gin" and lit["gat|logistic"] == "tie"
+
+
+def test_compare_scores_every_predictor():
+    pred = {"logistic": {"auc": [0.5, 0.5], "cost_ratio": [1.0, 1.0]},
+            "gin": {"auc": [0.8, 0.9], "cost_ratio": [0.5, 0.4]},
+            "gat": {"auc": [0.7, 0.8], "cost_ratio": [0.6, 0.5]}}
+    obs = {"logistic": {"auc": [0.6, 0.6], "cost_ratio": [0.9, 0.9]},
+           "gin": {"auc": [0.7, 0.8], "cost_ratio": [0.6, 0.5]},
+           "gat": {"auc": [0.8, 0.9], "cost_ratio": [0.5, 0.4]}}
+    arms = list(pred)
+    rivals = {"complexity": {m: agreement.from_order(agreement.COMPLEXITY, arms) for m in agreement.METRICS}}
+    res = agreement.compare(pred, obs, "paired", rivals)
+    auc = res["auc"]["scores"]
+    assert auc["graphfaker"]["graph-graph"] == {"agree": 0, "disagree": 1, "unresolved": 0, "no call": 0,
+                                                "decided": 1, "net": -1}
+    assert auc["complexity"]["graph-graph"]["net"] == 1  # gat > gin, as observed
+    assert auc["graphfaker"]["all"]["agree"] == 2
+
+
+def test_parallel_worlds_write_what_a_serial_run_writes(tmp_path):
+    study = _study()
+    common = ["predict", "--scale", "0.0005", "--hardness", "low,high", "--blends", "1,0.2", "--seeds", "1,2",
+              "--patterns-per-20k", "8", "--epochs", "2", "--hidden", "8", "--arms", "logistic,mlp,graphsage",
+              "--test-bootstrap", "--decision-rule", "paired", "--threads", "1"]
+    study.main([*common, "--out", str(tmp_path / "serial.json")])
+    study.main([*common, "--jobs", "3", "--out", str(tmp_path / "parallel.json")])
+    serial, parallel = (json.loads((tmp_path / f).read_text()) for f in ("serial.json", "parallel.json"))
+    for cell in serial["levels"]:
+        a, b = serial["levels"][cell], parallel["levels"][cell]
+        assert a["values"] == b["values"] and a["pairs"] == b["pairs"] and a["profile"] == b["profile"], cell
