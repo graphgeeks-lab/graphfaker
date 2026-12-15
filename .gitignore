@@ -131,3 +131,6 @@ docs/guides/entity-resolution.md
 
 # scripts/publish-image.sh mounts this for its smoke test
 .publish-smoke/
+
+# Local tool state
+.context/

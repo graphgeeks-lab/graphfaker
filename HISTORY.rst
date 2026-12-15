@@ -2,8 +2,8 @@
 History
 =======
 
-Unreleased
-----------
+1.7.0 (2026-12-15)
+------------------
 
 **Own-feature signal for fraud banks** (``attribute_blend``). A new fraud setting moves how much an
 account's own attributes give it away, independently of hardness. At 1, the default at every
@@ -12,6 +12,24 @@ mostly checking or business, often dormant, low balance) with probability ``1 - 
 The transactions are identical at every value, so it moves only what the account itself says.
 ``graphfaker fraud --attribute-blend`` or ``FraudConfig(attribute_blend=...)``; see
 ``docs/fraud-generation.md``.
+
+**Paired decisions and rival predictors** in ``graphfaker.evaluation.agreement``.
+``pairwise(..., rule="paired")`` decides a pair only when every seed favours the same arm;
+``"range"`` stays the default. ``graph_first``, ``from_order`` and ``from_statements`` build simple
+rival predictors, ``score`` counts agreements minus disagreements, and ``compare`` takes ``rivals``
+and scores them on the same pairs.
+
+**Changed:** ``read_ibm_aml`` names a task after its file (``HI-Small_Trans.csv`` becomes
+``ibm_aml_hi_small``) instead of always ``ibm_aml``, so HI-Small and LI-Small no longer overwrite
+each other in a report. Code that looks results up under ``ibm_aml`` needs the new name.
+
+**Round 2 of the rank-agreement study has been run.** Predictions from nine worlds, five seeds and
+nine arms (GIN, GAT and an edge GNN with port numbers are new) were sealed and pushed before the
+round 2 observations on Elliptic and AMLworld. At the matched worlds, 99 of the 105 calls the data
+could settle were right, but a fixed "more complex model wins" ordering scored higher: net 128
+against 93. Results and the run log are in ``docs/rank-agreement-round2.md``. A follow-up on why
+GraphSAGE and GAT trail on AMLworld, run after the results were known and not pre-registered, is in
+``examples/rank_agreement_mechanism.py``.
 
 1.6.0 (2026-12-11)
 ------------------
