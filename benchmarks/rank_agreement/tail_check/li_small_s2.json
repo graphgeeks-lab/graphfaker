@@ -1,0 +1,577 @@
+{
+ "kind": "observation",
+ "created_at": "2026-12-15T23:41:41+00:00",
+ "predictions_sha256": "666ff61cbeb2444d9cdce57b62aba996444b4170a8798c473cce24a3a40e2a7e",
+ "dataset": "ibm_aml_li_small",
+ "notes": {
+  "file": "LI-Small_Trans.csv",
+  "labels": "an account is positive if it sent or received any laundering transaction",
+  "split": "stratified (0.6, 0.2, 0.2), seed 2",
+  "rows": "6923826 (first 6923826 by time)",
+  "caveat": "AMLworld is simulated: agreement with it is agreement with another generator"
+ },
+ "tasks": [
+  {
+   "name": "ibm_aml_li_small",
+   "nodes": 705905,
+   "edges": 6923826,
+   "labelled": 705905,
+   "positive": 5195,
+   "prevalence": 0.00736,
+   "own_features": 31,
+   "edge_features": 12,
+   "train_positive": 3117,
+   "val_positive": 1039,
+   "test_positive": 1039
+  }
+ ],
+ "profile": {
+  "own": 0.5487,
+  "neighbourhood": 0.7372
+ },
+ "values": {
+  "logistic": {
+   "auc": [
+    0.5457725153140839
+   ],
+   "cost_ratio": [
+    1.0067883895131087
+   ]
+  },
+  "mlp": {
+   "auc": [
+    0.5439969286694787
+   ],
+   "cost_ratio": [
+    1.0134363295880149
+   ]
+  },
+  "logistic_nbr": {
+   "auc": [
+    0.7756638629104369
+   ],
+   "cost_ratio": [
+    0.9828183520599251
+   ]
+  },
+  "mlp_nbr": {
+   "auc": [
+    0.8219459923078138
+   ],
+   "cost_ratio": [
+    0.9699906367041199
+   ]
+  },
+  "graphsage": {
+   "auc": [
+    0.6623750029103048
+   ],
+   "cost_ratio": [
+    0.9919475655430712
+   ]
+  },
+  "gin": {
+   "auc": [
+    0.8017234270327178
+   ],
+   "cost_ratio": [
+    0.991432584269663
+   ]
+  },
+  "gat": {
+   "auc": [
+    0.7080399538938222
+   ],
+   "cost_ratio": [
+    1.0
+   ]
+  },
+  "edge_gnn": {
+   "auc": [
+    0.8759418929146301
+   ],
+   "cost_ratio": [
+    0.8792134831460674
+   ]
+  },
+  "edge_gnn_ports": {
+   "auc": [
+    0.8799331637644747
+   ],
+   "cost_ratio": [
+    0.8920411985018727
+   ]
+  }
+ },
+ "rows": [
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "logistic",
+   "auc": 0.5457725153140839,
+   "ap": 0.009963813541124628,
+   "seconds": 0.3,
+   "threshold": 0.8421339392662048,
+   "missed": 1063,
+   "false_alerts": 245,
+   "cost": 21505.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.8421339392662048,
+     "missed": 1063,
+     "false_alerts": 245,
+     "cost": 5560.0
+    },
+    "10.0": {
+     "threshold": 0.8421339392662048,
+     "missed": 1063,
+     "false_alerts": 245,
+     "cost": 10875.0
+    },
+    "20.0": {
+     "threshold": 0.8421339392662048,
+     "missed": 1063,
+     "false_alerts": 245,
+     "cost": 21505.0
+    },
+    "50.0": {
+     "threshold": 0.7363123893737793,
+     "missed": 962,
+     "false_alerts": 4019,
+     "cost": 52119.0
+    },
+    "100.0": {
+     "threshold": 0.6555374264717102,
+     "missed": 932,
+     "false_alerts": 5428,
+     "cost": 98628.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "mlp",
+   "auc": 0.5439969286694787,
+   "ap": 0.009988235358365903,
+   "seconds": 93.2,
+   "threshold": 0.8008407354354858,
+   "missed": 1048,
+   "false_alerts": 687,
+   "cost": 21647.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.8008407354354858,
+     "missed": 1048,
+     "false_alerts": 687,
+     "cost": 5927.0
+    },
+    "10.0": {
+     "threshold": 0.8008407354354858,
+     "missed": 1048,
+     "false_alerts": 687,
+     "cost": 11167.0
+    },
+    "20.0": {
+     "threshold": 0.8008407354354858,
+     "missed": 1048,
+     "false_alerts": 687,
+     "cost": 21647.0
+    },
+    "50.0": {
+     "threshold": 0.6880246996879578,
+     "missed": 980,
+     "false_alerts": 3523,
+     "cost": 52523.0
+    },
+    "100.0": {
+     "threshold": 0.604111909866333,
+     "missed": 932,
+     "false_alerts": 5428,
+     "cost": 98628.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "logistic_nbr",
+   "auc": 0.7756638629104369,
+   "ap": 0.03265150464131313,
+   "seconds": 1.2,
+   "threshold": 0.9014091253280658,
+   "missed": 984,
+   "false_alerts": 1313,
+   "cost": 20993.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9999988079071045,
+     "missed": 1068,
+     "false_alerts": 0,
+     "cost": 5340.0
+    },
+    "10.0": {
+     "threshold": 0.9636327534914021,
+     "missed": 1046,
+     "false_alerts": 320,
+     "cost": 10780.0
+    },
+    "20.0": {
+     "threshold": 0.9014091253280658,
+     "missed": 984,
+     "false_alerts": 1313,
+     "cost": 20993.0
+    },
+    "50.0": {
+     "threshold": 0.740161103010178,
+     "missed": 755,
+     "false_alerts": 8888,
+     "cost": 46638.0
+    },
+    "100.0": {
+     "threshold": 0.5590739667415618,
+     "missed": 455,
+     "false_alerts": 32174,
+     "cost": 77674.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "mlp_nbr",
+   "auc": 0.8219459923078138,
+   "ap": 0.03826485067058377,
+   "seconds": 97.8,
+   "threshold": 0.8934113055467607,
+   "missed": 882,
+   "false_alerts": 3079,
+   "cost": 20719.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.999815046787262,
+     "missed": 1068,
+     "false_alerts": 1,
+     "cost": 5341.0
+    },
+    "10.0": {
+     "threshold": 0.9812886327505114,
+     "missed": 1037,
+     "false_alerts": 307,
+     "cost": 10677.0
+    },
+    "20.0": {
+     "threshold": 0.8934113055467607,
+     "missed": 882,
+     "false_alerts": 3079,
+     "cost": 20719.0
+    },
+    "50.0": {
+     "threshold": 0.7563728392124176,
+     "missed": 621,
+     "false_alerts": 10420,
+     "cost": 41470.0
+    },
+    "100.0": {
+     "threshold": 0.5582657575607299,
+     "missed": 347,
+     "false_alerts": 28317,
+     "cost": 63017.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "graphsage",
+   "auc": 0.6623750029103048,
+   "ap": 0.0170337675044461,
+   "seconds": 357.1,
+   "threshold": 0.9247525632381479,
+   "missed": 1041,
+   "false_alerts": 368,
+   "cost": 21188.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9984733462333679,
+     "missed": 1068,
+     "false_alerts": 1,
+     "cost": 5341.0
+    },
+    "10.0": {
+     "threshold": 0.9984733462333679,
+     "missed": 1068,
+     "false_alerts": 1,
+     "cost": 10681.0
+    },
+    "20.0": {
+     "threshold": 0.9247525632381479,
+     "missed": 1041,
+     "false_alerts": 368,
+     "cost": 21188.0
+    },
+    "50.0": {
+     "threshold": 0.7443358898162842,
+     "missed": 961,
+     "false_alerts": 3867,
+     "cost": 51917.0
+    },
+    "100.0": {
+     "threshold": 0.503063541650772,
+     "missed": 579,
+     "false_alerts": 29528,
+     "cost": 87428.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "gin",
+   "auc": 0.8017234270327178,
+   "ap": 0.02974018356133104,
+   "seconds": 544.7,
+   "threshold": 0.8752005457878109,
+   "missed": 952,
+   "false_alerts": 2137,
+   "cost": 21177.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9834104180335999,
+     "missed": 1068,
+     "false_alerts": 0,
+     "cost": 5340.0
+    },
+    "10.0": {
+     "threshold": 0.9834104180335999,
+     "missed": 1068,
+     "false_alerts": 0,
+     "cost": 10680.0
+    },
+    "20.0": {
+     "threshold": 0.8752005457878109,
+     "missed": 952,
+     "false_alerts": 2137,
+     "cost": 21177.0
+    },
+    "50.0": {
+     "threshold": 0.7473338603973388,
+     "missed": 654,
+     "false_alerts": 12289,
+     "cost": 44989.0
+    },
+    "100.0": {
+     "threshold": 0.6420403748750687,
+     "missed": 410,
+     "false_alerts": 27235,
+     "cost": 68235.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "gat",
+   "auc": 0.7080399538938222,
+   "ap": 0.01908925856481419,
+   "seconds": 806.3,
+   "threshold": 0.905634880065918,
+   "missed": 1068,
+   "false_alerts": 0,
+   "cost": 21360.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.905634880065918,
+     "missed": 1068,
+     "false_alerts": 0,
+     "cost": 5340.0
+    },
+    "10.0": {
+     "threshold": 0.905634880065918,
+     "missed": 1068,
+     "false_alerts": 0,
+     "cost": 10680.0
+    },
+    "20.0": {
+     "threshold": 0.905634880065918,
+     "missed": 1068,
+     "false_alerts": 0,
+     "cost": 21360.0
+    },
+    "50.0": {
+     "threshold": 0.7427711337804794,
+     "missed": 916,
+     "false_alerts": 5214,
+     "cost": 51014.0
+    },
+    "100.0": {
+     "threshold": 0.6022656977176667,
+     "missed": 577,
+     "false_alerts": 27969,
+     "cost": 85669.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "edge_gnn",
+   "auc": 0.8759418929146301,
+   "ap": 0.060791888896228496,
+   "seconds": 1020.5,
+   "threshold": 0.8690428614616396,
+   "missed": 744,
+   "false_alerts": 3900,
+   "cost": 18780.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.978950560092926,
+     "missed": 1065,
+     "false_alerts": 1,
+     "cost": 5326.0
+    },
+    "10.0": {
+     "threshold": 0.9364011943340302,
+     "missed": 984,
+     "false_alerts": 687,
+     "cost": 10527.0
+    },
+    "20.0": {
+     "threshold": 0.8690428614616396,
+     "missed": 744,
+     "false_alerts": 3900,
+     "cost": 18780.0
+    },
+    "50.0": {
+     "threshold": 0.6625447124242784,
+     "missed": 367,
+     "false_alerts": 16668,
+     "cost": 35018.0
+    },
+    "100.0": {
+     "threshold": 0.4341430738568307,
+     "missed": 197,
+     "false_alerts": 32858,
+     "cost": 52558.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  },
+  {
+   "dataset": "ibm_aml_li_small",
+   "seed": 2,
+   "test_bootstrap": true,
+   "model": "edge_gnn_ports",
+   "auc": 0.8799331637644747,
+   "ap": 0.05746661003089395,
+   "seconds": 1048.1,
+   "threshold": 0.8821319103240968,
+   "missed": 752,
+   "false_alerts": 4014,
+   "cost": 19054.0,
+   "by_miss_cost": {
+    "5.0": {
+     "threshold": 0.9717699885368347,
+     "missed": 1068,
+     "false_alerts": 9,
+     "cost": 5349.0
+    },
+    "10.0": {
+     "threshold": 0.9303086847066879,
+     "missed": 951,
+     "false_alerts": 1012,
+     "cost": 10522.0
+    },
+    "20.0": {
+     "threshold": 0.8821319103240968,
+     "missed": 752,
+     "false_alerts": 4014,
+     "cost": 19054.0
+    },
+    "50.0": {
+     "threshold": 0.7478923380374909,
+     "missed": 356,
+     "false_alerts": 15563,
+     "cost": 33363.0
+    },
+    "100.0": {
+     "threshold": 0.6329877227544785,
+     "missed": 240,
+     "false_alerts": 24947,
+     "cost": 48947.0
+    }
+   },
+   "alert_nothing_cost": {
+    "5.0": 5340.0,
+    "10.0": 10680.0,
+    "20.0": 21360.0,
+    "50.0": 53400.0,
+    "100.0": 106800.0
+   }
+  }
+ ],
+ "sha256": "078d33beb5aa1d535946e7156c3de2a0e591aa86abc216ce9ca005bdd9c63a4c"
+}
