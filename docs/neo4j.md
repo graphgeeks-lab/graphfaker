@@ -102,6 +102,8 @@ graphfaker verify neo4j ./bank --database fraud-blind --blind
 
 The usual arrangement is a blind database for whoever is building the detector and a truth-loaded one for whoever is scoring it. Both come from the same Parquet, so they are the same graph.
 
+Removing the labels is not the whole of a blind test. Versions before 1.8 also gave the fraud away in how the files were built: planted rows came last, and only fraud had new accounts or shared addresses. Use 1.8 or later, and run `giveaway_report` from `graphfaker.domains.fraud.giveaways` on the bank before you hand it over. Keep the seed and `manifest.json` to yourself as well: GraphFaker is open source, so anyone who has the seed can rebuild the answers.
+
 ## Validating the load
 
 A load that prints no error is not a load that is correct. Rows go missing when a relationship's endpoint does not exist; properties vanish when a column name collides with something Cypher wants; a re-run doubles every edge; a timestamp quietly loses its time. None of that raises. It just gives you a different graph than the one whose ground truth you are about to trust.

@@ -155,10 +155,14 @@ class TypologyContext(InjectionContext):
         set difference over the whole pool per member. When the pool is nearly
         used up (tiny populations, the credit-card pool for bust-outs) the
         explicit difference is taken once instead.
+
+        When even that runs out before ``k`` and overlap is off, as for a decoy
+        on a tiny bank, the rest come from the whole pool, used or not.
         """
         pool = self.eligible if pool is None else pool
         used = np.fromiter(self.used, dtype=np.int64, count=len(self.used))
         uniform = self._uniform_recruitment
+        can_reuse = self.allow_overlap and len(used) > 0 and self.profile.ring_overlap > 0
         fresh: np.ndarray | None = None
         chosen: list[int] = []
         misses = 0
@@ -176,7 +180,10 @@ class TypologyContext(InjectionContext):
             else:
                 if fresh is None:
                     fresh = np.setdiff1d(pool, used)
-                source = fresh if len(fresh) else pool
+                # Without reuse every member so far came from ``fresh``, so the count says
+                # whether any are left. With reuse the overlap draw above ends the loop.
+                has_fresh = len(fresh) > 0 and (can_reuse or len(chosen) < len(fresh))
+                source = fresh if has_fresh else pool
                 if uniform:
                     candidate = int(source[self.rng.integers(len(source))])
                 else:
@@ -266,7 +273,8 @@ class TypologyContext(InjectionContext):
             return str(self.memo_rng.choice(TRANSFER_MEMOS, p=self._memo_p))
         return memo
 
-    def tx(self, channel: str, src: int, dst: Any, amount: float, ts: np.datetime64, pattern: Pattern, memo: str = "") -> None:
+    def tx(self, channel: str, src: int, dst: Any, amount: float, ts: np.datetime64, pattern: Pattern, memo: str = "",
+           recurring: bool = False) -> None:  # fmt: skip
         if channel == TRANSFERS:
             memo = self.memo(memo)
         source = self.pop.account_ids[src]
@@ -276,14 +284,14 @@ class TypologyContext(InjectionContext):
             target = self.pop.counterparty_ids[dst]
         else:
             target = self.pop.account_ids[dst]
-        self.rows[channel].append((source, target, round(float(amount), 2), ts, memo, pattern.pattern_id))
+        self.rows[channel].append((source, target, round(float(amount), 2), ts, memo, recurring, pattern.pattern_id))
         pattern.touch(ts)
 
     def frames(self) -> dict[str, pl.DataFrame]:
         out = {}
         for channel, rows in self.rows.items():
             if rows:
-                src, dst, amt, ts, memo, pid = zip(*rows)
+                src, dst, amt, ts, memo, recurring, pid = zip(*rows)
                 out[channel] = pl.DataFrame(
                     {
                         "source": list(src),
@@ -291,7 +299,7 @@ class TypologyContext(InjectionContext):
                         "amount": list(amt),
                         "timestamp": np.array(ts).astype("datetime64[us]"),
                         "memo": list(memo),
-                        "recurring": [False] * len(rows),
+                        "recurring": list(recurring),
                         "pattern_id": list(pid),
                     }
                 )
@@ -526,7 +534,8 @@ def decoy_fan_out(ctx: TypologyContext, pattern: Pattern) -> None:
     for dst, ts in zip(receivers, ctx.steps(start, max(3_600, span // 4), k, ordered=False, business=True)):
         pattern.roles[int(dst)] = "employee"
         salary = float(np.exp(ctx.pop.account_log_income[int(dst)]) / 12 * ctx.rng.normal(1.0, 0.02))
-        ctx.tx(TRANSFERS, payer, int(dst), salary, ts, pattern, "salary")
+        # Marked recurring because every other salary is; a one-off one would name the lookalike.
+        ctx.tx(TRANSFERS, payer, int(dst), salary, ts, pattern, "salary", recurring=True)
 
 
 def decoy_fan_in(ctx: TypologyContext, pattern: Pattern) -> None:

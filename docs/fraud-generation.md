@@ -36,6 +36,16 @@ Entities are declared as a `GraphSchema` and drawn by the generic engine, so the
 
 Two structural edge sets are built after the tables. `OWNS` links each account to its customer. `USES` links customers to devices: every customer gets a primary device, surplus devices become second devices, and 6% of devices are also used by another customer of the same region. Those are households. They matter because guilty device sharing (below) has to be distinguishable from innocent sharing rather than being the only sharing in the graph.
 
+Three more honest traits are added once the patterns are known, each because a pattern leaves the same trace and would otherwise be the only thing that does. The rates are assumptions, declared at the top of `entities.py`, not measurements of a real bank:
+
+| trait | honest rate | the pattern it would give away |
+|---|---|---|
+| accounts opened during the period | 1% of open accounts a month | fresh mule accounts |
+| households at one address | 12% of customers, in groups of 2 to 7; 35% of the households share a phone and 45% a device | synthetic identities |
+| public devices, such as a library's | 0.3% of devices, 4 to 12 customers each | mule networks and synthetic identities on one device |
+
+Who gets them does not depend on the patterns, so having one is neither proof of fraud nor proof of innocence.
+
 Account opening dates are exponential in age (most accounts are a few years old) and always precede the transaction period, so no account transacts before it exists.
 
 ## Step 2: legitimate transactions (`process.py`)
@@ -120,9 +130,9 @@ The value is recorded in the manifest with the rest of `FraudConfig`.
 
 ## Step 5: assembly (`generate.py`)
 
-Legitimate and injected transactions are numbered in time order across all three channels, `tx_0, tx_1, ...`, so ids increase with time like a real ledger and do not reveal which rows were injected. The rows themselves stay in generation order (a block of accounts at a time, then the injected rows), so sort by `timestamp` when you want time order. The `PAYS`, `TRANSFERS` and `WIRES` tables carry no labels.
+Legitimate and injected transactions are numbered in time order across all three channels, `tx_0, tx_1, ...`, so ids increase with time like a real ledger and do not reveal which rows were injected. The rows of each file are in that order too, so a row's place says nothing either. The `PAYS`, `TRANSFERS` and `WIRES` tables carry no labels.
 
-Pattern side effects are applied to the entity tables: fresh opening dates, shared devices added to `USES`, and synthetic identities copying phone, street and city from their template customer.
+Pattern side effects are applied to the entity tables: fresh opening dates, shared devices added to `USES`, and synthetic identities copying phone, street and city from their template customer. Device links are dated the same way and sorted by customer whether a pattern or a household added them.
 
 ## Truth tables
 
@@ -138,6 +148,8 @@ Pattern side effects are applied to the entity tables: fresh opening dates, shar
 ## Measuring the result (`hardness.py`, `evaluate.py`)
 
 `hardness_report(run)` computes, for every typology and for all fraud together, the AUC that each single feature achieves separating fraud accounts (or transactions) from legitimate ones. Account features: transaction counts in and out, amounts in and out, maximum and mean amount, distinct partners in and out, pass-through ratio, share of round amounts, share of near-threshold amounts, burstiness, account age. Transaction features: amount, roundness, near-threshold, hour, weekend. The AUC is symmetric (a feature that works in either direction scores above 0.5), so it answers "could a threshold on this one number find the fraud?".
+
+`giveaway_report(run)`, in `graphfaker.domains.fraud.giveaways`, checks the opposite: signals that no detector should find, because they come from how the bank was built and not from laundering. It tries rules such as "the last rows of the file", "opened during the period", "shares a phone, address and device" and each memo, and reports what share of the rows each rule flags was planted. Any rule above a half is a giveaway. There should be none, and a test holds that at every hardness. It only knows the rules it was given, so a new kind of trace needs a new rule.
 
 `realism_report(run)` reports properties of the legitimate process a reader would check first: merchant in-degree Gini, repeat-partner share and same-region share of transfers, recurring share, weekend and night shares, amount median and 99th percentile.
 

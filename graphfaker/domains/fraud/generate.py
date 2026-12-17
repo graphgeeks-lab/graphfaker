@@ -11,6 +11,7 @@ import polars as pl
 from graphfaker.backends.tables import ID, GraphTables
 from graphfaker.domains.fraud import entities, process, typologies
 from graphfaker.domains.fraud.config import FraudConfig
+from graphfaker.engine.injection import in_time_order
 from graphfaker.engine.run import GraphRun, Manifest
 from graphfaker.engine.sampling import DEFAULT_SHARD_SIZE
 from graphfaker.engine.seeding import Streams
@@ -59,24 +60,31 @@ def generate(
     )
     logger.info("fraud: %d patterns, %d transactions", len(injection.patterns), sum(f.height for f in injection.transactions.values()))
 
-    # 3. Side effects of patterns on entities
-    tables["Account"] = _apply_fresh_accounts(tables["Account"], pop, injection)
+    # 3. Side effects of patterns on entities, and the honest customers who
+    #    look the same. Both have their own streams, spawned after the others
+    #    and at every setting, so ``attribute_blend`` moves nothing but fraud
+    #    accounts' attributes.
+    attribute_streams, honest_streams = root.spawn(2)
+    honest_rng = honest_streams.rng
+    opened_late = {**_honest_openings(pop, injection, config, honest_rng), **injection.fresh_accounts}
+    tables["Account"] = _apply_openings(tables["Account"], opened_late)
     if config.profile.attribute_blend < 1.0:
-        # Its own stream, spawned after the others, so every other draw is the
-        # same as with the dial at 1 and only fraud accounts' attributes move.
-        (attribute_streams,) = root.spawn(1)
-        tables["Account"] = _apply_risk_profile(tables["Account"], injection, config, attribute_streams.rng)
+        tables["Account"] = _apply_risk_profile(
+            tables["Account"], injection, config, attribute_streams.rng, opened_late
+        )
+    tables["Customer"], household_links = entities.add_households(tables["Customer"], uses, tables["Device"], honest_rng)
     tables["Customer"] = _apply_identity_overrides(tables["Customer"], injection)
-    uses = _apply_shared_devices(uses, tables, pop, injection, config)
+    public_links = entities.public_device_links(tables["Customer"], tables["Device"], honest_rng)
+    uses = _add_device_links(uses, tables, [*household_links, *public_links, *injection.shared_devices], config, honest_rng)
     stripped = set(pop.account_ids.gather(list(injection.stripped_accounts)).to_list()) if injection.stripped_accounts else set()
     fresh = None
-    if injection.fresh_accounts:
-        # A freshly opened mule account cannot have been transacting before it
-        # existed; drop the camouflage that predates its opening.
+    if opened_late:
+        # An account cannot have been transacting before it existed; drop the
+        # ordinary activity that predates its opening.
         fresh = pl.DataFrame(
             {
-                "account": [str(pop.account_ids[i]) for i in injection.fresh_accounts],
-                "opened": [d.astype("datetime64[D]").astype(dt.date) for d in injection.fresh_accounts.values()],
+                "account": [str(pop.account_ids[i]) for i in opened_late],
+                "opened": [d.astype("datetime64[D]").astype(dt.date) for d in opened_late.values()],
             }
         ).with_columns(pl.col("opened").cast(pl.Date))
 
@@ -142,21 +150,57 @@ def _drop_before_opening(frame: pl.DataFrame, fresh: pl.DataFrame) -> pl.DataFra
     return out
 
 
-def _apply_fresh_accounts(accounts: pl.DataFrame, pop: process.Population, injection: typologies.Injection) -> pl.DataFrame:
-    if not injection.fresh_accounts:
+def _honest_openings(
+    pop: process.Population, injection: typologies.Injection, config: FraudConfig, rng: np.random.Generator
+) -> dict[int, np.datetime64]:
+    """Accounts that open during the period for ordinary reasons.
+
+    Drawn from every account, in a pattern or not: leaving pattern accounts out would make a
+    late opening a sign of innocence. An account with planted transactions opens no later than
+    the day of its first one, and one whose first falls on the first day is left as it was.
+    """
+    start = np.datetime64(config.period_start, "D")
+    open_accounts = np.flatnonzero(pop.account_status != "closed")
+    share = min(1.0, entities.NEW_ACCOUNTS_PER_DAY * config.period_days)
+    chosen = np.sort(rng.choice(open_accounts, size=round(len(open_accounts) * share), replace=False))
+    days = rng.random(len(chosen))
+    first_planted: dict[str, np.datetime64] = {}
+    for frame in injection.transactions.values():
+        for end in ("source", "target"):
+            for account, ts in frame.group_by(end).agg(pl.col("timestamp").min()).iter_rows():
+                day = np.datetime64(ts, "D")
+                first_planted[account] = min(day, first_planted.get(account, day))
+    out: dict[int, np.datetime64] = {}
+    for idx, u in zip(chosen.tolist(), days.tolist()):
+        latest = config.period_days - 1
+        planted = first_planted.get(str(pop.account_ids[idx]))
+        if planted is not None:
+            latest = min(latest, int((planted - start).astype(int)))
+            if latest <= 0:
+                continue
+        out[idx] = start + np.timedelta64(int(u * (latest + 1)), "D")
+    return out
+
+
+def _apply_openings(accounts: pl.DataFrame, opened_late: dict[int, np.datetime64]) -> pl.DataFrame:
+    if not opened_late:
         return accounts
     opened = accounts["opened_at"].to_list()
-    for idx, day in injection.fresh_accounts.items():
+    for idx, day in opened_late.items():
         opened[idx] = day.astype("datetime64[D]").astype(dt.date)
     return accounts.with_columns(pl.Series("opened_at", opened, dtype=pl.Date))
 
 
 def _apply_risk_profile(
-    accounts: pl.DataFrame, injection: typologies.Injection, config: FraudConfig, rng: np.random.Generator
+    accounts: pl.DataFrame,
+    injection: typologies.Injection,
+    config: FraudConfig,
+    rng: np.random.Generator,
+    opened_late: dict[int, np.datetime64],
 ) -> pl.DataFrame:
     """Give each fraud account the risk profile with probability ``1 - attribute_blend``.
 
-    Decoys keep ordinary attributes: they are not fraud. Accounts a pattern
+    Decoys keep ordinary attributes: they are not fraud. Accounts that
     opened during the period keep that opening date.
     """
     members = np.array(sorted({idx for p in injection.patterns if p.is_fraud for idx in p.roles}), dtype=np.int64)
@@ -177,7 +221,7 @@ def _apply_risk_profile(
     status = accounts["status"].to_list()
     balance = accounts["balance"].to_list()
     for k, idx in enumerate(chosen.tolist()):
-        if idx not in injection.fresh_accounts:
+        if idx not in opened_late:
             opened[idx] = config.period_start - dt.timedelta(days=int(ages[k]))
         account_type[idx] = str(types[k])
         status[idx] = str(statuses[k])
@@ -207,23 +251,32 @@ def _apply_identity_overrides(customers: pl.DataFrame, injection: typologies.Inj
     return customers.with_columns([pl.Series(c, v) for c, v in columns.items()])
 
 
-def _apply_shared_devices(uses: pl.DataFrame, tables, pop, injection: typologies.Injection, config: FraudConfig) -> pl.DataFrame:
-    if not injection.shared_devices:
-        return uses
-    cust_ids = tables["Customer"][ID].to_numpy()
-    dev_ids = tables["Device"][ID].to_numpy()
-    existing = set(zip(uses["source"].to_list(), uses["target"].to_list()))
-    rows = []
-    for cust_idx, dev_idx in injection.shared_devices:
-        pair = (cust_ids[cust_idx], dev_ids[dev_idx])
-        if pair in existing:
-            continue
-        existing.add(pair)
-        rows.append({"source": pair[0], "target": pair[1], "first_seen": config.period_start - dt.timedelta(days=1)})
-    if not rows:
-        return uses
-    extra = pl.DataFrame(rows).with_columns(pl.col("first_seen").cast(pl.Date))
-    return pl.concat([uses, extra.select(uses.columns)])
+def _add_device_links(
+    uses: pl.DataFrame, tables, links: list[tuple[int, int]], config: FraudConfig, rng: np.random.Generator
+) -> pl.DataFrame:
+    """Add (customer, device) links, honest and guilty alike, to ``uses``.
+
+    Each is first seen on a day between the device's own first use and the period, whoever
+    added it, and the rows are sorted by customer, so neither the date nor the row says why
+    a link is there.
+    """
+    cust_ids, dev_ids = tables["Customer"][ID], tables["Device"][ID]
+    if links:
+        pairs = np.array(links, dtype=np.int64)
+        device_first = tables["Device"]["first_seen"].gather(pairs[:, 1]).to_numpy().astype("datetime64[D]")
+        gap = (np.datetime64(config.period_start, "D") - device_first).astype(np.int64)
+        first_seen = device_first + (rng.random(len(pairs)) * gap).astype("timedelta64[D]")
+        extra = pl.DataFrame(
+            {
+                "source": cust_ids.gather(pairs[:, 0]),
+                "target": dev_ids.gather(pairs[:, 1]),
+                "first_seen": pl.Series(first_seen).cast(pl.Date),
+            }
+        )
+        # The first link between a customer and a device wins, as before.
+        uses = pl.concat([uses, extra.select(uses.columns)]).unique(["source", "target"], keep="first", maintain_order=True)
+    place = pl.DataFrame({"source": cust_ids, "place": np.arange(len(cust_ids))})
+    return uses.join(place, on="source", how="left").sort("place", "first_seen", "target").drop("place")
 
 
 def _merge_transactions(
@@ -234,14 +287,14 @@ def _merge_transactions(
     order across channels, with the truth's transaction labels.
 
     Memory is the constraint at scale (90M rows), so nothing here holds a
-    second copy of a channel. The process hands over each channel as the
+    second copy of a whole channel. The process hands over each channel as the
     list of parts it produced (a block of accounts, or a month of a
     recurring flow); the injected rows are one more part. The global time
     order is one ``argsort`` over an int64 timestamp array, ``tx_id`` is
     attached one part at a time (adding a column copies the part, and the
-    original is dropped as soon as it has been used), and the parts are
-    concatenated without a copy. Rows stay in generation order with
-    ``tx_id`` carrying the time rank; sort by ``timestamp`` for time order.
+    original is dropped as soon as it has been used), and each channel is
+    then put in time order a column at a time. Left in generation order,
+    the injected rows would be the last rows of every file.
     """
     columns = ["source", "target", "amount", "timestamp", "memo", "recurring", "pattern_id"]
     per_channel: dict[str, list[pl.DataFrame]] = {}
@@ -279,7 +332,7 @@ def _merge_transactions(
     offset = 0
     for channel in list(per_channel):
         parts = per_channel.pop(channel)
-        finished = []
+        finished, first = [], offset
         for i in range(len(parts)):
             part, parts[i] = parts[i], None  # release the original as we go
             ids = pl.Series("tx_id", ranks[offset : offset + part.height])
@@ -290,7 +343,7 @@ def _merge_transactions(
             part = part.with_columns(added)
             truth_parts.append(part.filter(pl.col("pattern_id").is_not_null()).select(["tx_id", "pattern_id"]))
             finished.append(part.select(TX_COLUMNS))
-        edges[channel] = pl.concat(finished, rechunk=False) if len(finished) > 1 else finished[0]
+        edges[channel] = in_time_order(finished, ranks[first:offset])
     del ranks
     labelled = pl.concat(truth_parts)
     tx_truth = labelled.with_columns(

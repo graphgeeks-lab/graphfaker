@@ -93,6 +93,9 @@ Domains
 .. automodule:: graphfaker.domains.fraud.hardness
    :members: hardness_report, realism_report, HardnessReport
 
+.. automodule:: graphfaker.domains.fraud.giveaways
+   :members: giveaway_report, GiveawayReport
+
 .. automodule:: graphfaker.domains.fraud.evaluate
    :members: evaluate, Evaluation, Scores
 

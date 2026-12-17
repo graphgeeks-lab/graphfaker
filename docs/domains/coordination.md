@@ -40,7 +40,7 @@ Each decoy is paired with the playbook it imitates, matched on the properties th
 | relationship | meaning |
 |---|---|
 | `FOLLOWS` | the social graph: heavy-tailed in- and out-degree, ~50% reciprocal, recoverable communities |
-| `USES` | account to device; a few devices legitimately serve a crowd |
+| `USES` | account to device, one each; a few devices legitimately serve a crowd |
 | `POSTED` | account to topic, with a timestamp and a `template_id` |
 | `RESHARED`, `REPLIED` | account to account, with a timestamp and a topic |
 
@@ -82,8 +82,8 @@ Eight inauthentic shapes, each with a signature a detector is written to catch:
 | tradecraft | mean max AUC | evidence that still works |
 |---|---|---|
 | `low` | 0.984 | content, identity, timing |
-| `medium` | 0.852 | content, identity, structure, timing |
-| `high` | 0.789 | content, identity, structure, timing |
+| `medium` | 0.850 | content, identity, structure, timing |
+| `high` | 0.787 | content, identity, structure, timing |
 
 At `low` the giveaway is usually `account_age_days`: every campaign account was created days before the campaign, which is the loudest single signal in real platform data and is left in deliberately. At `high` the best feature is more often structural or topical, which is another way of saying the campaign is only findable by combining evidence.
 

@@ -150,10 +150,11 @@ def transfer_amounts(rng: np.random.Generator, n: int) -> np.ndarray:
 INCOME_ELASTICITY = 0.5
 
 # "deposit" is here so that word is never fraud-only: structuring writes it too, and before
-# 1.5 no legitimate transfer did, which made the memo a perfect giveaway.
+# 1.5 no legitimate transfer did, which made the memo a perfect giveaway. "order" is here for the
+# same reason the other way round: only lookalike marketplaces wrote it, so it cleared them.
 TRANSFER_MEMOS = ["", "rent share", "dinner", "gift", "invoice", "loan repayment", "tickets", "thanks",
-                  "deposit"]
-TRANSFER_MEMO_WEIGHTS = [40, 8, 12, 10, 8, 6, 6, 10, 4]
+                  "deposit", "order"]
+TRANSFER_MEMO_WEIGHTS = [40, 8, 12, 10, 8, 6, 6, 10, 4, 5]
 
 #: Share of the P2P layer that goes to a known contact rather than a stranger.
 CONTACT_RATE = 0.75

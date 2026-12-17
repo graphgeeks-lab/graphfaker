@@ -2,6 +2,8 @@
 
 import datetime as dt
 import itertools
+import subprocess
+import sys
 
 import numpy as np
 import polars as pl
@@ -287,6 +289,22 @@ def test_reproducible():
     assert a.truth["patterns"].equals(b.truth["patterns"])
 
 
+@pytest.mark.parametrize("hardness", ["low", "medium", "high"])
+def test_small_banks_finish(hardness):
+    """200 accounts are nearly all in patterns, so recruitment runs out of unused ones. It used to
+    redraw the last few forever: seed 5 at low hardness, seed 2 at medium and high. Run in a
+    subprocess, so that a loop that never ends fails here instead of hanging the suite."""
+    code = (
+        "from graphfaker.domains import fraud\n"
+        "for seed in (2, 5):\n"
+        f"    run = fraud.generate(scale=0.00001, seed=seed, hardness={hardness!r})\n"
+        "    assert run.tables.nodes['Account'].height == 200\n"
+        "    assert run.truth['patterns'].height > 0\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+
+
 def test_manifest_records_the_config(run):
     assert run.manifest.extra["fraud"]["hardness"] == "medium"
     assert run.manifest.extra["fraud"]["scale"] == SCALE
@@ -312,12 +330,9 @@ def test_account_blocks_cover_every_account_once():
     assert _account_blocks(np.zeros(4, dtype=int), 6) == []
 
 
-def test_transactions_arrive_in_blocks_and_ids_still_rank_time(run):
-    """The process builds each channel in parts; the frames are chunked
-    concatenations, and tx_id is the rank of the transaction in time across
-    all channels."""
+def test_ids_rank_time_across_channels(run):
+    """``tx_id`` is the rank of the transaction in time across all channels."""
     edges = run.tables.edges
-    assert edges["PAYS"].n_chunks() > 1
     ranks = pl.concat([f.select("tx_id", "timestamp") for f in (edges["PAYS"], edges["TRANSFERS"], edges["WIRES"])])
     ranks = ranks.with_columns(pl.col("tx_id").str.strip_prefix("tx_").cast(pl.Int64).alias("n")).sort("n")
     assert ranks["n"].to_list() == list(range(ranks.height)), "dense ids"

@@ -84,6 +84,12 @@ FOLLOWER_ATTACHMENT = 3.0
 BUSY_DEVICE_SHARE = 0.02
 BUSY_DEVICE_ACCOUNTS = (3, 12)
 
+#: Mean age in days, at the start of the period, of a follow and of an account's
+#: link to a device. Planted follows use the same ages, so a date does not say
+#: which kind a follow is.
+FOLLOW_AGE_DAYS = 250.0
+DEVICE_LINK_AGE_DAYS = 350.0
+
 
 def schema(config: CoordinationConfig) -> GraphSchema:
     """Node types of the coordination graph.
@@ -183,6 +189,14 @@ def build_nodes(
     return {node.name: tables[node.name] for node in node_schema.nodes}, latent
 
 
+def days_before(
+    start: dt.date, mean_days: float, size: int, rng: np.random.Generator
+) -> pl.Series:
+    """``size`` dates before ``start``, with exponential ages."""
+    ages = rng.exponential(scale=mean_days, size=size).astype(np.int64) + 1
+    return pl.Series([start - dt.timedelta(days=int(d)) for d in ages], dtype=pl.Date)
+
+
 def add_account_dates(
     accounts: pl.DataFrame, config: CoordinationConfig, rng: np.random.Generator
 ) -> pl.DataFrame:
@@ -238,13 +252,11 @@ def uses_edges(
             movers = rng.choice(n_acc, size=min(crowd, n_acc), replace=False)
             primary[movers] = device
 
-    days_before = rng.exponential(scale=350.0, size=n_acc).astype(np.int64) + 1
-    first_seen = [config.period_start - dt.timedelta(days=int(d)) for d in days_before]
     return pl.DataFrame(
         {
             "source": acc_ids,
             "target": dev_ids[primary],
-            "first_seen": pl.Series(first_seen, dtype=pl.Date),
+            "first_seen": days_before(config.period_start, DEVICE_LINK_AGE_DAYS, n_acc, rng),
         }
     )
 
@@ -361,16 +373,12 @@ def follows_edges(
     dst = np.concatenate([dst, back_dst])
 
     acc_ids = accounts[ID].to_numpy()
-    days_before = rng.exponential(scale=250.0, size=len(src)).astype(np.int64) + 1
-    since = np.array(
-        [config.period_start - dt.timedelta(days=int(d)) for d in days_before], dtype=object
-    )
     edges = (
         pl.DataFrame(
             {
                 "source": acc_ids[src],
                 "target": acc_ids[dst],
-                "since": pl.Series(since.tolist(), dtype=pl.Date),
+                "since": days_before(config.period_start, FOLLOW_AGE_DAYS, len(src), rng),
             }
         )
         # maintain_order, or "first" is whichever row the hash table
