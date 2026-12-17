@@ -97,7 +97,7 @@ class Injection:
 
     campaigns: list[Campaign]
     events: dict[str, pl.DataFrame]  # channel -> frame with campaign_id
-    #: (account idx, device idx) pairs to add as USES edges.
+    #: (account idx, device idx) pairs: the account's USES edge moves to the device.
     shared_devices: list[tuple[int, int]]
     #: (follower idx, followee idx) pairs to add as FOLLOWS edges.
     extra_follows: list[tuple[int, int]]

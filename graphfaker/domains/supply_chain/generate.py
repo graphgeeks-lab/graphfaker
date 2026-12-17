@@ -17,6 +17,7 @@ from graphfaker import __version__
 from graphfaker.backends.tables import ID, SOURCE, GraphTables
 from graphfaker.domains.supply_chain import entities, patterns, process
 from graphfaker.domains.supply_chain.config import SupplyChainConfig
+from graphfaker.engine.injection import in_time_order
 from graphfaker.engine.run import DEFAULT_SHARD_SIZE, GraphRun, Manifest
 from graphfaker.engine.seeding import Streams
 from graphfaker.logger import logger
@@ -270,9 +271,9 @@ def _merge_events(
 ) -> tuple[dict[str, pl.DataFrame], pl.DataFrame]:
     """Legitimate plus injected events per channel, numbered in time order.
 
-    ``event_id`` carries the rank in time across every channel, so rows stay
-    in generation order and the global ordering is still recoverable without
-    sorting the whole stream. The same convention as the other two packs.
+    ``event_id`` carries the rank in time across every channel, and each
+    channel's rows are in that order, so a row's place in its file says nothing
+    about whether it was injected. The same convention as the other two packs.
     """
     columns = list(process.EVENT_COLUMNS)
     per_channel: dict[str, list[pl.DataFrame]] = {}
@@ -317,7 +318,7 @@ def _merge_events(
     offset = 0
     for channel in list(per_channel):
         parts = per_channel.pop(channel)
-        finished = []
+        finished, first = [], offset
         for i in range(len(parts)):
             part, parts[i] = parts[i], None  # release the original as we go
             ids = pl.Series("event_id", ranks[offset : offset + part.height])
@@ -330,7 +331,7 @@ def _merge_events(
                 part.filter(pl.col("pattern_id").is_not_null()).select(["event_id", "pattern_id"])
             )
             finished.append(part.select(columns))
-        edges[channel] = pl.concat(finished, rechunk=False) if len(finished) > 1 else finished[0]
+        edges[channel] = in_time_order(finished, ranks[first:offset])
     del ranks
 
     labelled = pl.concat(truth_parts) if truth_parts else empty_truth.select(["event_id", "pattern_id"])

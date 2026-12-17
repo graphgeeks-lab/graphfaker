@@ -44,7 +44,7 @@ Labels come from the truth, and the rule is a convention rather than one pack's 
 - A relationship carrying an `*_id` column that a truth frame also carries gets `y` from that frame (1 for an injected fraud transaction, or a coordinated post, reshare or reply), and `edge_time` in seconds wherever there is a timestamp, so edge-level and temporal experiments have what they need. Structural relationships the truth says nothing about — `OWNS`, `USES`, `FOLLOWS` — carry no labels.
 - `train_mask`, `val_mask` and `test_mask` split the labelled node type 60/20/20, stratified so the rare positive class is present in every part, from the `seed` you pass. The same seed gives the same split on any machine.
 
-`--blind` (or `truth=None`) produces the same tensors without `y`, `decoy` or the masks, for a dataset that is handed to someone else to score.
+`--blind` (or `truth=None`) produces the same tensors without `y`, `decoy` or the masks, for a dataset that is handed to someone else to score. See [`--blind` in the Neo4j guide](neo4j.md#--blind) for what else to check first.
 
 The dataset's own relationships are directed. Message passing usually wants both directions, so most models start with `T.ToUndirected(merge=False)(data)`, which adds a `rev_TRANSFERS` edge type rather than losing the direction.
 

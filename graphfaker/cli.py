@@ -894,7 +894,7 @@ def fraud(
         help="How much fraud accounts' own attributes look like everyone else's: 1 (default) the same, 0 all carry a risk profile. The transactions do not change.",
     ),
     workers: int = typer.Option(1, help="Processes for entity sampling. Does not change the result."),
-    report: bool = typer.Option(True, help="Print the hardness and realism reports."),
+    report: bool = typer.Option(True, help="Print the hardness, giveaway and realism reports."),
     blind: bool = typer.Option(False, "--blind", help="Keep the ground truth out of the database sink (it is still written to truth/ on disk)."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="No progress logging; warnings and errors only."),
     force: bool = typer.Option(False, "--force", help="Replace a dataset already in --out."),
@@ -902,6 +902,7 @@ def fraud(
 ):
     """Shortcut for `graphfaker generate fraud ...` that also prints the reports."""
     from graphfaker.domains import get
+    from graphfaker.domains.fraud.giveaways import giveaway_report
     from graphfaker.domains.fraud.hardness import hardness_report, realism_report
     from graphfaker.engine.coverage_report import coverage_report
 
@@ -913,11 +914,14 @@ def fraud(
         _dump({
             "manifest": run.manifest.model_dump(),
             "hardness": hardness_report(run).as_dict() if report else None,
+            "giveaways": giveaway_report(run).giveaways.to_dicts() if report else None,
             "realism": realism_report(run) if report else None,
             "coverage": coverage_report(run).as_dict() if report else None,
         })
     elif report:
         typer.echo(hardness_report(run).summary())
+        typer.echo("")
+        typer.echo(giveaway_report(run).summary())
         typer.echo("")
         typer.echo("realism: " + ", ".join(f"{k}={v:.3f}" for k, v in realism_report(run).items()))
         typer.echo("")

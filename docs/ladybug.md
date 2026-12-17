@@ -57,7 +57,7 @@ Nothing is serialised on the way in. The database accepts an in-memory Arrow tab
 
 ### `--blind`
 
-`--blind` loads the graph only. There is no `Pattern` or `Region` table, no `IN_PATTERN`, and the money relationships have no `is_fraud` column at all, so there is nothing to read the answer out of:
+`--blind` loads the graph only. There is no `Pattern` or `Region` table, no `IN_PATTERN`, and the money relationships have no `is_fraud` column at all:
 
 ```bash
 graphfaker load ladybug ./bank --db ./bank/blind.lbdb --blind
@@ -65,6 +65,8 @@ graphfaker verify ladybug ./bank --db ./bank/blind.lbdb --blind
 ```
 
 The usual arrangement is a blind database for whoever builds the detector and a truth-loaded one for whoever scores it. Both come from the same Parquet.
+
+Removing the labels is not the whole of a blind test. Versions before 1.8 also gave the fraud away in how the files were built: planted rows came last, and only fraud had new accounts or shared addresses. Use 1.8 or later, and run `giveaway_report` from `graphfaker.domains.fraud.giveaways` on the bank before you hand it over. Keep the seed and `manifest.json` to yourself as well: GraphFaker is open source, so anyone who has the seed can rebuild the answers.
 
 ## Validating the load
 

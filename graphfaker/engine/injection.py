@@ -26,8 +26,26 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+import polars as pl
 
 from graphfaker.schema.patterns import Camouflage, PatternCatalog
+
+
+def in_time_order(parts: list[pl.DataFrame], ranks: np.ndarray) -> pl.DataFrame:
+    """One channel's parts as a single frame, rows in the order of ``ranks``.
+
+    The planted rows are the last part, so leaving the parts as they come puts every planted
+    row at the end of the file. ``parts`` is emptied and columns are gathered one at a time, so
+    the second copy in memory is one column rather than the channel.
+    """
+    frame = pl.concat(parts, rechunk=False) if len(parts) > 1 else parts[0]
+    parts.clear()
+    order = pl.Series(np.argsort(ranks, kind="stable"))
+    columns = frame.get_columns()
+    del frame
+    for i in range(len(columns)):
+        columns[i] = columns[i].gather(order)
+    return pl.DataFrame(columns)
 
 
 @dataclass

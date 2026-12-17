@@ -75,6 +75,24 @@ RISK_PROFILE = {
 #: must be distinguishable from.
 HOUSEHOLD_SHARE_RATE = 0.06
 
+# The next rates are assumptions, not measurements. They exist so that a trait a pattern leaves
+# behind (a new account, a shared address, a crowded device) is mostly honest, as it is in a
+# real bank, instead of belonging to fraud alone.
+
+#: Share of open accounts that opened on any one day of the period: 1% a month.
+NEW_ACCOUNTS_PER_DAY = 0.01 / 30
+#: Share of customers living with another customer, at one address in one region.
+HOUSEHOLD_CUSTOMER_SHARE = 0.12
+HOUSEHOLD_SIZES = {2: 52, 3: 22, 4: 14, 5: 7, 6: 3, 7: 2}
+#: Of those households, the share with one phone number between them, and with one device.
+#: The two are drawn independently, so some share all three, as a synthetic identity ring does.
+HOUSEHOLD_PHONE_RATE = 0.35
+HOUSEHOLD_DEVICE_RATE = 0.45
+#: Share of devices open to the public (a library, a shop counter), and how many customers of
+#: the region sign in on one.
+PUBLIC_DEVICE_RATE = 0.003
+PUBLIC_DEVICE_USERS = (4, 12)
+
 
 def schema(config: FraudConfig) -> GraphSchema:
     """Node types of the fraud graph. Edges are built by the pack, not by the
@@ -252,3 +270,53 @@ def uses_edges(
     device_first = edges.group_by("target").agg(pl.col("first_seen").min()).rename({"target": ID})
     devices = devices.join(device_first, on=ID, how="left")
     return edges, devices
+
+
+def add_households(
+    customers: pl.DataFrame, uses: pl.DataFrame, devices: pl.DataFrame, rng: np.random.Generator
+) -> tuple[pl.DataFrame, list[tuple[int, int]]]:
+    """Customers who live together: one address, sometimes one phone, sometimes one device.
+
+    Returns the customer table and the (customer, device) links to add. Who is chosen does not
+    depend on the patterns.
+    """
+    region = customers[REGION].to_numpy()
+    order = rng.permutation(customers.height)[: int(customers.height * HOUSEHOLD_CUSTOMER_SHARE)]
+    order = order[np.argsort(region[order], kind="stable")]
+    sizes = rng.choice(
+        list(HOUSEHOLD_SIZES), size=len(order), p=np.array(list(HOUSEHOLD_SIZES.values())) / sum(HOUSEHOLD_SIZES.values())
+    )
+    columns = {c: customers[c].to_list() for c in ("phone", "street", "city")}
+    device_index = dict(zip(devices[ID].to_list(), range(devices.height)))
+    first_device = dict(uses.group_by("source", maintain_order=True).agg(pl.col("target").first()).iter_rows())
+    ids = customers[ID]
+    links: list[tuple[int, int]] = []
+    at = household = 0
+    while at < len(order):
+        members = order[at : at + int(sizes[household])]
+        members = members[region[members] == region[members[0]]].tolist()  # a region's leftovers are a smaller home
+        at += len(members)
+        household += 1
+        shares_phone, shares_device = rng.random(2) < (HOUSEHOLD_PHONE_RATE, HOUSEHOLD_DEVICE_RATE)
+        head, others = members[0], members[1:]
+        device = first_device.get(ids[head])
+        for m in others:
+            for c in ("phone", "street", "city") if shares_phone else ("street", "city"):
+                columns[c][m] = columns[c][head]
+            if shares_device and device is not None:
+                links.append((m, device_index[device]))
+    return customers.with_columns([pl.Series(c, v) for c, v in columns.items()]), links
+
+
+def public_device_links(customers: pl.DataFrame, devices: pl.DataFrame, rng: np.random.Generator) -> list[tuple[int, int]]:
+    """(customer, device) links for devices many unrelated customers of a region sign in on."""
+    region = customers[REGION].to_numpy()
+    pools = [np.flatnonzero(region == r) for r in np.unique(region)]
+    lo, hi = PUBLIC_DEVICE_USERS
+    chosen = rng.choice(devices.height, size=min(devices.height, max(3, round(devices.height * PUBLIC_DEVICE_RATE))), replace=False)
+    links: list[tuple[int, int]] = []
+    for device in chosen.tolist():
+        pool = pools[int(rng.integers(len(pools)))]
+        users = rng.choice(pool, size=min(len(pool), int(rng.integers(lo, hi + 1))), replace=False)
+        links.extend((int(u), device) for u in users)
+    return links

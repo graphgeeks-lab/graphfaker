@@ -19,6 +19,7 @@ import polars as pl
 from graphfaker.backends.tables import ID, GraphTables
 from graphfaker.domains.coordination import entities, playbooks, process
 from graphfaker.domains.coordination.config import CoordinationConfig
+from graphfaker.engine.injection import in_time_order
 from graphfaker.engine.run import GraphRun, Manifest
 from graphfaker.engine.sampling import DEFAULT_SHARD_SIZE
 from graphfaker.engine.seeding import Streams
@@ -91,8 +92,11 @@ def generate(
 
     # 5. Side effects of campaigns on entities.
     tables["Account"] = _apply_fresh_accounts(tables["Account"], pop, injection)
-    follows = _apply_extra_follows(follows, pop, injection, config)
-    uses = _apply_shared_devices(uses, pop, tables["Device"], injection, config)
+    #    Planted follows draw their dates from their own stream, spawned after the
+    #    others, so every other draw is what it would be without them.
+    (link_streams,) = root.spawn(1)
+    follows = _apply_extra_follows(follows, pop, injection, config, link_streams.rng)
+    uses = _apply_shared_devices(uses, pop, tables["Device"], injection)
 
     # The Population was built before created_at moved, so refresh the view the
     # organic process reads.
@@ -149,7 +153,11 @@ def generate(
         return part
 
     # 6. Organic activity, a block at a time, filtered as it is produced.
+    #    The audience keeps the order follows were made in, which its draws
+    #    depend on, so the rows are put in account order only afterwards.
     audience = process.build_audience(pop, follows)
+    follows = _in_account_order(follows, pop.account_ids, "since")
+    uses = _in_account_order(uses, pop.account_ids, "first_seen")
     reserve = len(injection.campaigns) * EVENTS_PER_CAMPAIGN
     budget = max(0, config.num_events - reserve)
     organic = process.organic_events(
@@ -214,8 +222,11 @@ def _apply_fresh_accounts(accounts, pop, injection) -> pl.DataFrame:
     return accounts.with_columns(pl.Series("created_at", created, dtype=pl.Date))
 
 
-def _apply_extra_follows(follows, pop, injection, config) -> pl.DataFrame:
-    """Add the follow edges farms and communities created, without duplicates."""
+def _apply_extra_follows(follows, pop, injection, config, rng) -> pl.DataFrame:
+    """Add the follow edges farms and communities created, without duplicates.
+
+    Each is dated as an organic follow is. One shared date would pick them all out.
+    """
     if not injection.extra_follows:
         return follows
     ids = pop.account_ids
@@ -223,10 +234,8 @@ def _apply_extra_follows(follows, pop, injection, config) -> pl.DataFrame:
         {
             "source": ids.gather([a for a, _ in injection.extra_follows]),
             "target": ids.gather([b for _, b in injection.extra_follows]),
-            "since": pl.Series(
-                [config.period_start - dt.timedelta(days=3)]
-                * len(injection.extra_follows),
-                dtype=pl.Date,
+            "since": entities.days_before(
+                config.period_start, entities.FOLLOW_AGE_DAYS, len(injection.extra_follows), rng
             ),
         }
     )
@@ -235,29 +244,35 @@ def _apply_extra_follows(follows, pop, injection, config) -> pl.DataFrame:
     )
 
 
-def _apply_shared_devices(uses, pop, devices, injection, config) -> pl.DataFrame:
+def _apply_shared_devices(uses, pop, devices, injection) -> pl.DataFrame:
+    """Move sockpuppets onto the device they share.
+
+    The account's one link is moved rather than a second added. Every honest
+    account has one device, so a second would mark a sockpuppet on its own. The
+    link keeps its date, which was drawn as every other account's was. An
+    account in two clusters stays on the first one's device.
+    """
     if not injection.shared_devices:
         return uses
-    account_ids = pop.account_ids
-    device_ids = devices[ID]
-    existing = set(zip(uses["source"].to_list(), uses["target"].to_list()))
-    rows = []
-    for account_idx, device_idx in injection.shared_devices:
-        pair = (str(account_ids[account_idx]), str(device_ids[device_idx]))
-        if pair in existing:
-            continue
-        existing.add(pair)
-        rows.append(
-            {
-                "source": pair[0],
-                "target": pair[1],
-                "first_seen": config.period_start - dt.timedelta(days=1),
-            }
-        )
-    if not rows:
-        return uses
-    extra = pl.DataFrame(rows).with_columns(pl.col("first_seen").cast(pl.Date))
-    return pl.concat([uses, extra.select(uses.columns)])
+    moved = pl.DataFrame(
+        {
+            "source": pop.account_ids.gather([a for a, _ in injection.shared_devices]),
+            "shared": devices[ID].gather([d for _, d in injection.shared_devices]),
+        }
+    ).unique("source", keep="first", maintain_order=True)
+    return uses.join(moved, on="source", how="left", maintain_order="left").select(
+        "source", pl.coalesce("shared", "target").alias("target"), "first_seen"
+    )
+
+
+def _in_account_order(edges: pl.DataFrame, account_ids: pl.Series, date: str) -> pl.DataFrame:
+    """Rows by account, then date, then target, so a row's place says nothing
+    about whether it was planted. Planted follows are appended, and would
+    otherwise be the last rows of the file."""
+    place = pl.DataFrame({"source": account_ids, "place": np.arange(len(account_ids))})
+    return (
+        edges.join(place, on="source", how="left").sort("place", date, "target").drop("place")
+    )
 
 
 def _clamp_creation_to_first_event(
@@ -304,10 +319,10 @@ def _merge_events(
     """Organic plus injected events per channel, numbered in time order across
     channels, with the truth's event labels.
 
-    ``event_id`` carries the rank in time across every channel, so rows stay in
-    generation order and a global ordering is still recoverable without sorting
-    the whole stream. This is the same convention the fraud pack uses for
-    ``tx_id``.
+    ``event_id`` carries the rank in time across every channel, and each
+    channel's rows are in that order, so a row's place in its file says nothing
+    about whether it was injected. This is the same convention the fraud pack
+    uses for ``tx_id``.
     """
     per_channel: dict[str, list[pl.DataFrame]] = {}
     for channel in process.CHANNELS:
@@ -358,7 +373,7 @@ def _merge_events(
     offset = 0
     for channel in list(per_channel):
         parts = per_channel.pop(channel)
-        finished = []
+        finished, first = [], offset
         columns = POST_COLUMNS if channel == process.POSTED else INTERACTION_COLUMNS
         for i in range(len(parts)):
             part, parts[i] = parts[i], None  # release the original as we go
@@ -371,7 +386,7 @@ def _merge_events(
                 )
             )
             finished.append(part.select(columns))
-        edges[channel] = pl.concat(finished, rechunk=False) if len(finished) > 1 else finished[0]
+        edges[channel] = in_time_order(finished, ranks[first:offset])
     del ranks
 
     labelled = pl.concat(truth_parts) if truth_parts else empty_truth.select(["event_id", "campaign_id"])

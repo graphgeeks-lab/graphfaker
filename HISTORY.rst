@@ -2,6 +2,44 @@
 History
 =======
 
+1.8.0 (unreleased)
+------------------
+
+**Banks no longer give their fraud away.** A blind test found traces of how the bank was built that
+only planted data had, so a detector could find the fraud without learning laundering:
+
+* Planted transactions were the last rows of every file. Each file is now in time order. The
+  coordination and supply chain packs had the same fault and the same fix; their data is
+  otherwise unchanged.
+* Only fraud opened accounts during the period. Now 1% of open accounts a month do.
+* Only fraud shared a phone or an address, and nearly every device with four or more customers was
+  a ring's. Now 12% of customers live in a household with one address, some with one phone or
+  device too, and a few devices are public.
+* Planted device links were the last rows of ``USES`` and all carried one date. Not any more.
+* Only lookalikes wrote the memo "order" or paid a salary that was not recurring, which cleared
+  them. Ordinary transfers write "order" too, and the lookalike's salaries are marked recurring.
+
+``giveaway_report`` (``graphfaker.domains.fraud.giveaways``) looks for such traces, ``graphfaker
+fraud`` prints it, and a test fails if any comes back. The new rates are assumptions, not
+measurements; see ``docs/fraud-generation.md``.
+
+**Changed:** a fraud bank from a given seed differs from 1.7.0's. The patterns and their accounts are
+the same; addresses, openings, device links, memos and ordinary transactions are not. To reproduce
+anything measured on an older version, the rank-agreement study included, install that version.
+Generation took about a fifth to a quarter longer and 6 to 9% more memory at ``scale=0.1`` and ``0.3``.
+
+**Coordination campaigns no longer show in how their links were built.**
+
+* Planted follows were the last rows of ``FOLLOWS``, all dated three days before the period. They now
+  take dates from the same distribution as organic follows.
+* Planted device links were the last rows of ``USES``, all first seen the day before the period, and
+  only sockpuppets had a second device. A sockpuppet's one link now moves to the shared device and
+  keeps its date, so every account has one device.
+* ``USES`` and ``FOLLOWS`` are in account order.
+
+**Changed:** a coordination graph from a given seed differs from 1.7.0's in those links. Organic links,
+events, nodes and truth are the same, apart from row order.
+
 1.7.0 (2026-12-15)
 ------------------
 

@@ -78,7 +78,7 @@ In 0.6.0 the peak was about five times the size of the final tables (6.6 GB at `
 
 The two machines agree at `scale=0.1` and diverge above it because resident size is not the same measurement on the two systems: macOS compresses idle pages out of the resident set and returns freed memory sooner, so its figure undercounts a peak made of transient frames. Size a machine from the Windows column.
 
-One consequence to know: the edge files are no longer sorted by timestamp. Rows are in generation order, a block of accounts at a time, and `tx_id` carries the transaction's rank in time across all channels; sort by `timestamp` if you want time order.
+From 0.6.1 to 1.7.0 the edge files were in generation order, which left the injected transactions as the last rows of every file. Since 1.8 each channel is sorted by time, one column at a time so that the extra memory is one column rather than the channel. Measured on one machine against 1.7.0: 26 s and 2.3 GB against 22 s and 2.2 GB at `scale=0.1`, 83 s and 5.4 GB against 66 s and 5.0 GB at `scale=0.3` (generation only). `scale=1.0` has not been measured again.
 
 ## Reproducing it
 
