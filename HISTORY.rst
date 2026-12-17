@@ -36,6 +36,8 @@ a 16-core laptop. At 27 million it is 21 to 34 seconds with the write, against 5
 * ``graphfaker fraud --low-memory`` and ``fraud.generate_to(directory, ...)`` write straight to disk,
   so a bank no longer has to fit in memory. The files are the same. 10 million accounts need about
   5 GB whatever the number of transactions, 22.5 million about 10 GB.
+* A bank of 100 million accounts and a billion transactions took 18 minutes and 43 GB on a 16-vCPU
+  cloud machine. ``benchmarks/billion`` has the checks and how detectors behave at each size.
 * ``transactions_per_account`` makes a bank busier without adding customers. The default is still 9
   over 90 days.
 

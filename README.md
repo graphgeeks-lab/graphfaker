@@ -470,6 +470,8 @@ graphfaker fraud --scale 1.0 --seed 42 --workers 6 --low-memory --out ./bank
 | 22.5M | 200M | 3.5 to 4.2 min | 10.3 GB | 4.1 GB |
 | 10M, busier (`--transactions-per-account 50.5`) | 496M | 4.6 to 5.7 min | 4.8 GB | 6.4 GB |
 
+On AWS with 16 vCPUs, a bank of 100 million accounts and 1,005,723,708 transactions took 18 minutes and 43 GB; [benchmarks/billion](benchmarks/billion/README.md) checks that it is still a useful bank.
+
 The ranges are two runs on a laptop that was doing other work. Memory follows the number of accounts, not transactions. With one worker, 90M took 165 s. Without `--low-memory` the whole bank is held in memory: 4.8 GB for 27M transactions, and more than 12 GB for 90M.
 
 A GPU would not help much. It is far faster at one step, picking a random account by weight, but that and every other step it could take add up to about a sixth of a run, and the rest is text and file writing. [docs/scaling.md](docs/scaling.md) has the comparison.

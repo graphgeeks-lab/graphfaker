@@ -42,6 +42,10 @@ Adding customers changes nothing but the size. Making them busier changes what y
 
 In every one of these banks, each row was checked: ids are complete and unique, files are in time order, every planted transaction is present and touches an account in its pattern, and no account transacts before it opens.
 
+### A billion
+
+On AWS, 100 million accounts and 1,005,723,708 transactions took 18 minutes 24 seconds and 43 GB with 16 vCPUs (21 minutes with 8). Every row passed the same checks, and detectors score the same on it as on banks of 1 and 10 million accounts, with intervals about ten times narrower than at 1 million. The [benchmark](https://github.com/graphgeeks-lab/graphfaker/blob/main/benchmarks/billion/README.md) has the method, the one comparison of 28 that missed its limit, and what it does not show.
+
 ### CPU or GPU
 
 Forty million of each operation, on the same laptop. The GPU is an RTX PRO 1000 (8 GB) with CuPy, and its time includes copying the result back.
