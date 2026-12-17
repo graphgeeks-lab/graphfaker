@@ -4,15 +4,20 @@ truth, manifest."""
 from __future__ import annotations
 
 import datetime as dt
+import shutil
+import tempfile
+from collections.abc import Iterator
+from functools import partial
+from pathlib import Path
 
 import numpy as np
 import polars as pl
 
-from graphfaker.backends.tables import ID, GraphTables
+from graphfaker.backends.tables import ID, GraphTables, ParquetAppender, write_parquet
 from graphfaker.domains.fraud import entities, process, typologies
 from graphfaker.domains.fraud.config import FraudConfig
-from graphfaker.engine.injection import in_time_order
-from graphfaker.engine.run import GraphRun, Manifest
+from graphfaker.engine.events import DAY_US, EVENT, THREADS, EventStore, in_order
+from graphfaker.engine.run import GraphRun, Manifest, clear_stale_tables
 from graphfaker.engine.sampling import DEFAULT_SHARD_SIZE
 from graphfaker.engine.seeding import Streams
 from graphfaker.logger import logger
@@ -21,6 +26,11 @@ from graphfaker.logger import logger
 TRANSACTIONS_PER_PATTERN = 18
 
 TX_COLUMNS = ["source", "target", "tx_id", "timestamp", "amount", "memo", "recurring"]
+#: Where each channel's money lands.
+TARGETS = {process.PAYS: "merchant", process.TRANSFERS: "account", process.WIRES: "counterparty"}
+#: Transactions written out as text at once. It bounds how many days are in flight, and with them
+#: the memory: a row is about 200 bytes while it is being sorted and written out.
+ROWS_IN_FLIGHT = 16_000_000
 
 
 def generate(
@@ -37,121 +47,329 @@ def generate(
         seed: Reproducible for a given seed and shard size.
         workers: Processes for entity sampling; does not affect the result.
     """
-    from graphfaker import __version__
-
     config = FraudConfig(**{**(config.model_dump() if config else {}), **overrides})
-    root = Streams.root(seed)
-    node_streams, process_streams, pattern_streams = root.spawn(3)
+    bank = _Bank(config, seed, shard_size, workers)
+    tables, uses = bank.entities(None)
+    links = {"OWNS": entities.owns_edges(tables["Account"]), "USES": uses}
+    nodes = {name: bank.finished(name, table) for name, table in tables.items()}
+    del tables
+    bank.transactions(None)
+    parts: dict[str, list[pl.DataFrame]] = {channel: [] for channel in process.CHANNELS}
+    for day in bank.days():
+        for channel, frame in day.items():
+            parts[channel].append(frame)
+    del bank.store  # the same events as numbers
+    edges = {**links, **{channel: _joined(frames) for channel, frames in parts.items()}}
+    truth = bank.truth()
+    manifest = bank.manifest({k: f.height for k, f in nodes.items()}, {k: f.height for k, f in edges.items()})
+    return GraphRun(schema=bank.schema, tables=GraphTables(nodes=nodes, edges=edges), manifest=manifest, truth=truth)
 
-    # 1. Entities
-    tables, latent = entities.build_nodes(config, node_streams, shard_size, workers)
-    rng = process_streams.rng
-    tables["Account"] = entities.add_account_dates(tables["Account"], config, rng)
-    uses, tables["Device"] = entities.uses_edges(tables["Customer"], tables["Device"], config, rng)
-    logger.info("fraud: %d customers, %d accounts, %d merchants", tables["Customer"].height, tables["Account"].height, tables["Merchant"].height)
 
-    # 2. Patterns first: they decide which accounts are stripped or opened
-    #    late, and the legitimate process applies that as it goes.
-    pop = process.population(tables, config)
-    merchants = process.MerchantIndex(pop)
-    contacts = process.build_contacts(rng, pop, pop.account_weight + 1e-9)
-    injection = typologies.inject(
-        pattern_streams.rng, pop, config, merchants, tables["Customer"].height, tables["Device"].height
-    )
-    logger.info("fraud: %d patterns, %d transactions", len(injection.patterns), sum(f.height for f in injection.transactions.values()))
+def generate_to(
+    directory: str | Path,
+    config: FraudConfig | None = None,
+    seed: int | None = None,
+    shard_size: int = DEFAULT_SHARD_SIZE,
+    workers: int = 1,
+    force: bool = False,
+    **overrides,
+) -> Manifest:
+    """Generate the fraud graph straight to ``directory``, for banks that do not fit in memory.
 
-    # 3. Side effects of patterns on entities, and the honest customers who
-    #    look the same. Both have their own streams, spawned after the others
-    #    and at every setting, so ``attribute_blend`` moves nothing but fraud
-    #    accounts' attributes.
-    attribute_streams, honest_streams = root.spawn(2)
-    honest_rng = honest_streams.rng
-    opened_late = {**_honest_openings(pop, injection, config, honest_rng), **injection.fresh_accounts}
-    tables["Account"] = _apply_openings(tables["Account"], opened_late)
-    if config.profile.attribute_blend < 1.0:
-        tables["Account"] = _apply_risk_profile(
-            tables["Account"], injection, config, attribute_streams.rng, opened_late
+    The data is what ``generate(...).write(directory)`` gives for the same arguments. The
+    transactions wait on disk as numbers, about 26 bytes each, in a folder inside ``directory``
+    that is removed at the end, and are written out a few days at a time.
+    """
+    config = FraudConfig(**{**(config.model_dump() if config else {}), **overrides})
+    bank = _Bank(config, seed, shard_size, workers)
+    root = Path(directory)
+    names = {"nodes": {n.name for n in bank.schema.nodes}, "edges": {"OWNS", "USES", *process.CHANNELS}, "truth": set(TRUTH)}
+    clear_stale_tables(root, names, force=force)
+    for folder in names:
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    needed = config.num_transactions * EVENT.itemsize
+    if shutil.disk_usage(root).free < needed:
+        raise OSError(f"{root} needs at least {needed / 1e9:.0f} GB free to hold the transactions while they are sorted")
+
+    with tempfile.TemporaryDirectory(dir=root, prefix=".events-") as waiting:
+        nodes, uses = bank.entities(Path(waiting))
+        counts = {"nodes": {k: f.height for k, f in nodes.items()}, "edges": {"OWNS": nodes["Account"].height, "USES": uses.height}}
+        write_parquet(uses, root / "edges" / "USES.parquet")
+        del uses
+        write_parquet(entities.owns_edges(nodes["Account"]), root / "edges" / "OWNS.parquet")
+        for name in sorted(nodes):  # accounts before customers, whose text has to be read back
+            write_parquet(bank.finished(name, nodes.pop(name)), root / "nodes" / f"{name}.parquet")
+        bank.transactions(Path(waiting))
+        with ParquetAppender(root / "edges", process.CHANNELS) as files:
+            for day in bank.days():
+                files.write(day)
+        counts["edges"].update(files.rows)
+    for name, frame in bank.truth().items():
+        write_parquet(frame, root / "truth" / f"{name}.parquet")
+    bank.schema.to_yaml(root / "schema.yaml")
+    manifest = bank.manifest(counts["nodes"], counts["edges"])
+    manifest.write(root / "manifest.json")
+    return manifest
+
+
+#: What building a bank reads of the two node tables that are mostly text.
+READ_COLUMNS = {
+    "Customer": [ID, "segment", "log_income", "activity", entities.REGION],
+    "Device": [ID],
+}
+
+#: The truth tables a run writes.
+TRUTH = ("patterns", "accounts", "transactions", "region")
+
+
+class _Bank:
+    """One run, in the order its random streams are drawn: entities, then transactions, then days.
+
+    Where the result goes is the caller's business, which is what lets :func:`generate` and
+    :func:`generate_to` give the same bank.
+    """
+
+    def __init__(self, config: FraudConfig, seed: int | None, shard_size: int, workers: int):
+        self.config, self.seed, self.shard_size, self.workers = config, seed, shard_size, workers
+        self.schema = entities.schema(config)
+        self.root = Streams.root(seed)
+        self.node_streams, process_streams, self.pattern_streams = self.root.spawn(3)
+        self.rng = process_streams.rng
+        self._aside: dict[str, tuple[Path, list[str]]] = {}
+
+    def entities(self, directory: Path | None) -> tuple[dict[str, pl.DataFrame], pl.DataFrame]:
+        """The node tables, each to be :meth:`finished`, and who uses which device. Given
+        ``directory``, text that is only passed through waits there."""
+        config, rng = self.config, self.rng
+        keep = None if directory is None else partial(self._put_aside, directory)
+        tables, self.latent = entities.build_nodes(config, self.node_streams, self.shard_size, self.workers, keep)
+        tables["Account"] = entities.add_account_dates(tables["Account"], config, rng)
+        uses, tables["Device"] = entities.uses_edges(tables["Customer"], tables["Device"], config, rng)
+        logger.info("fraud: %d customers, %d accounts, %d merchants", tables["Customer"].height, tables["Account"].height, tables["Merchant"].height)
+
+        # Patterns before the legitimate process: they decide which accounts are stripped or
+        # opened late, and the process applies that as it goes.
+        pop = self.pop = process.population(tables, config)
+        self.merchants = process.MerchantIndex(pop)
+        self.contacts = process.build_contacts(rng, pop, pop.account_weight + 1e-9)
+        injection = self.injection = typologies.inject(
+            self.pattern_streams.rng, pop, config, self.merchants, tables["Customer"].height, tables["Device"].height
         )
-    tables["Customer"], household_links = entities.add_households(tables["Customer"], uses, tables["Device"], honest_rng)
-    tables["Customer"] = _apply_identity_overrides(tables["Customer"], injection)
-    public_links = entities.public_device_links(tables["Customer"], tables["Device"], honest_rng)
-    uses = _add_device_links(uses, tables, [*household_links, *public_links, *injection.shared_devices], config, honest_rng)
-    stripped = set(pop.account_ids.gather(list(injection.stripped_accounts)).to_list()) if injection.stripped_accounts else set()
-    fresh = None
-    if opened_late:
+        logger.info("fraud: %d patterns, %d transactions", len(injection.patterns), sum(f.height for f in injection.transactions.values()))
+
+        # Side effects of patterns on entities, and the honest customers who look the same. Both
+        # have their own streams, spawned after the others and at every setting, so
+        # ``attribute_blend`` moves nothing but fraud accounts' attributes.
+        attribute_streams, honest_streams = self.root.spawn(2)
+        honest_rng = honest_streams.rng
+        first_planted = _first_planted(injection)
+        self.opened_late = _honest_openings(pop, first_planted, config, honest_rng)
+        for account, day in injection.fresh_accounts.items():
+            # A mule may already be in another pattern: it opened in time for that one.
+            self.opened_late[account] = min(day, first_planted.get(str(pop.account_ids[account]), day))
+        tables["Account"] = _apply_openings(tables["Account"], self.opened_late)
+        if config.profile.attribute_blend < 1.0:
+            tables["Account"] = _apply_risk_profile(
+                tables["Account"], injection, config, attribute_streams.rng, self.opened_late
+            )
+        phone, address, household_links = entities.add_households(tables["Customer"], uses, honest_rng)
+        for source in (phone, address):
+            _identity_overrides(source, injection)
+        public_links = entities.public_device_links(tables["Customer"], tables["Device"], honest_rng)
+        links = np.concatenate(
+            [np.array(group, dtype=np.int64).reshape(-1, 2) for group in (household_links, public_links, injection.shared_devices)]
+        )
+        uses = _add_device_links(uses, tables, links, config, honest_rng)
+        self._moves = {"phone": phone, "street": address, "city": address}
+        self.described = {"patterns": _patterns_frame(injection, pop), "accounts": _accounts_frame(injection, pop)}
+        pop.forget_entities()
+        return tables, uses
+
+    def finished(self, name: str, table: pl.DataFrame) -> pl.DataFrame:
+        """A node table with the columns put aside back in place, and shared homes applied."""
+        if name in self._aside:
+            path, columns = self._aside.pop(name)
+            table = table.hstack(pl.read_ipc(path, memory_map=False)).select(columns)
+            path.unlink()
+        if name == "Customer":
+            table = table.with_columns(table[column].gather(source) for column, source in self._moves.items())
+            self._moves.clear()
+        return table
+
+    def _put_aside(self, directory: Path, name: str, table: pl.DataFrame) -> pl.DataFrame:
+        """Keep the text nothing reads until the end (names, addresses, fingerprints) on disk."""
+        needed = READ_COLUMNS.get(name)
+        if needed is None:
+            return table
+        path = directory / f"{name}.arrow"
+        table.drop(needed).write_ipc(path)
+        self._aside[name] = (path, table.columns + (["first_seen"] if name == "Device" else []))
+        return table.select(needed)
+
+    def transactions(self, directory: Path | None) -> None:
+        """Draw every transaction and file it by day, in memory or in ``directory``."""
+        config, pop = self.config, self.pop
+        store = self.store = EventStore(pop.period_start, pop.period_days, directory)
+        stripped = np.zeros(pop.n_accounts, dtype=bool)
+        stripped[list(self.injection.stripped_accounts)] = True
         # An account cannot have been transacting before it existed; drop the
         # ordinary activity that predates its opening.
-        fresh = pl.DataFrame(
-            {
-                "account": [str(pop.account_ids[i]) for i in opened_late],
-                "opened": [d.astype("datetime64[D]").astype(dt.date) for d in opened_late.values()],
-            }
-        ).with_columns(pl.col("opened").cast(pl.Date))
+        opened = np.full(pop.n_accounts, np.iinfo(np.int32).min, dtype=np.int32)
+        for account, day in self.opened_late.items():
+            opened[account] = day.astype("datetime64[D]").astype(np.int64)
 
-    def finish(part: pl.DataFrame) -> pl.DataFrame:
-        if stripped:
-            part = part.filter(~pl.col("source").is_in(stripped) & ~pl.col("target").is_in(stripped))
-        if fresh is not None:
-            part = _drop_before_opening(part, fresh)
-        return part
+        def emit(channel: str, events: np.ndarray) -> int:
+            day = (events["stamp"] // DAY_US).astype(np.int32)
+            ends = ("source", "target") if channel == process.TRANSFERS else ("source",)
+            stands = np.ones(len(events), dtype=bool)
+            for end in ends:
+                stands &= ~stripped[events[end]] & (day >= opened[events[end]])
+            events = events if stands.all() else events[stands]
+            store.add(channel, events)
+            return len(events)
 
-    # 4. Legitimate process, a block of accounts at a time, filtered as it goes.
-    reserve = config.num_patterns * TRANSACTIONS_PER_PATTERN
-    budget = max(0, config.num_transactions - reserve)
-    legit, _contacts, _merchants = process.legitimate_transactions(
-        rng, pop, budget, contacts=contacts, merchants=merchants, finish=finish, as_parts=True
-    )
-    logger.info("fraud: %d legitimate transactions", sum(part.height for parts in legit.values() for part in parts))
+        # The process works a block of accounts at a time, so what is in flight is bounded.
+        budget = max(0, config.num_transactions - config.num_patterns * TRANSACTIONS_PER_PATTERN)
+        process.legitimate_transactions(self.rng, pop, budget, emit, self.contacts, self.merchants)
+        logger.info("fraud: %d legitimate transactions", sum(int(store.count(channel).sum()) for channel in process.CHANNELS))
+        del self.contacts, self.merchants
+        pop.forget_activity()
 
-    # 5. Merge and assign ids in time order. ``legit`` is consumed channel by
-    # channel and nothing is sorted or concatenated into a second copy.
-    edges, tx_truth = _merge_transactions(legit, injection)
-    edges["OWNS"] = entities.owns_edges(tables["Account"])
-    edges["USES"] = uses
+        self.memos = list(process.MEMOS)
+        self.planted: dict[str, tuple[pl.Series, np.ndarray]] = {}
+        for channel in process.CHANNELS:
+            frame = self.injection.transactions.get(channel)
+            if frame is None or not frame.height:
+                continue
+            self.memos.extend(m for m in frame["memo"].unique().sort().to_list() if m not in self.memos)
+            place = {memo: i for i, memo in enumerate(self.memos)}
+            events = np.empty(frame.height, dtype=EVENT)
+            events["source"] = pop.positions("account", frame["source"])
+            events["target"] = pop.positions(TARGETS[channel], frame["target"])
+            events["amount"] = frame["amount"].to_numpy()
+            events["stamp"] = frame["timestamp"].cast(pl.Datetime("us")).to_physical().to_numpy()
+            events["memo"] = [place[memo] for memo in frame["memo"]]
+            events["recurring"] = frame["recurring"].to_numpy()
+            store.add(channel, events)
+            self.planted[channel] = (frame["pattern_id"], np.argsort(store.day_of(events), kind="stable"))
+        self.numbers = {channel: np.empty(len(ids), dtype=np.int64) for channel, (ids, _) in self.planted.items()}
 
-    # 6. Truth
-    truth = {
-        "patterns": _patterns_frame(injection, pop),
-        "accounts": _accounts_frame(injection, pop),
-        "transactions": tx_truth,
-        "region": pl.DataFrame([{"group": g, **v} for g, v in enumerate(latent[entities.REGION].values)]),
-    }
+    def days(self) -> Iterator[dict[str, pl.DataFrame]]:
+        """Each day's transactions per channel, in time order, numbered in time order across channels.
 
-    node_schema = entities.schema(config)
-    ordered_edges = {k: edges[k] for k in ("OWNS", "USES", "PAYS", "TRANSFERS", "WIRES") if k in edges}
-    graph = GraphTables(nodes=tables, edges=ordered_edges)
-    manifest = Manifest(
-        schema_name="fraud",
-        schema_digest=node_schema.digest(),
-        seed=seed,
-        shard_size=shard_size,
-        graphfaker_version=__version__,
-        created_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        node_counts={k: f.height for k, f in graph.nodes.items()},
-        edge_counts={k: f.height for k, f in graph.edges.items()},
-        extra={"fraud": config.model_dump(mode="json")},
-    )
-    return GraphRun(schema=node_schema, tables=graph, manifest=manifest, truth=truth)
+        The days are worked on in parallel: how many transactions come before a day is known from
+        the counts. Left in the order they were made, the planted ones would be the last rows of
+        every file.
+        """
+        counts = {channel: self.store.count(channel) for channel in process.CHANNELS}
+        total = sum(counts.values())
+        before = np.cumsum(total) - total
+        planted_before = {
+            channel: np.concatenate([[0], np.cumsum(np.bincount(self._planted_days(channel), minlength=self.store.days))])
+            for channel in self.planted
+        }
+        busiest = max(1, int(total.max()))
+        threads = max(1, min(THREADS, ROWS_IN_FLIGHT // busiest))
+        memos = pl.Series(self.memos, dtype=pl.String)
+
+        def day_tables(day: int) -> dict[str, pl.DataFrame]:
+            blocks = {channel: self.store.day(channel, day) for channel in process.CHANNELS}
+            # Ties in time keep channel order, then the order they were made in.
+            order = np.argsort(np.concatenate([block["stamp"] for block in blocks.values()]), kind="stable")
+            out, first = {}, 0
+            for channel, block in blocks.items():
+                if not len(block):
+                    continue
+                at = np.flatnonzero((order >= first) & (order < first + len(block)))
+                rows = order[at] - first
+                first += len(block)
+                numbers = before[day] + at
+                if channel in self.planted:
+                    # The planted events were filed last, so they are the last rows of the block.
+                    lo, hi = planted_before[channel][day], planted_before[channel][day + 1]
+                    number_of = np.empty(len(block), dtype=np.int64)
+                    number_of[rows] = numbers
+                    self.numbers[channel][self.planted[channel][1][lo:hi]] = number_of[len(block) - (hi - lo) :]
+                block = block[rows]
+                out[channel] = pl.DataFrame(
+                    {
+                        "source": self.pop.ids("account", block["source"]),
+                        "target": self.pop.ids(TARGETS[channel], block["target"]),
+                        "tx_id": "tx_" + pl.Series(numbers).cast(pl.String),
+                        "timestamp": pl.Series(block["stamp"].astype("datetime64[us]")),
+                        "amount": block["amount"].copy(),
+                        "memo": memos.gather(block["memo"].astype(np.uint32)),
+                        "recurring": block["recurring"].copy(),
+                    }
+                )
+            return out
+
+        return in_order(day_tables, range(self.store.days), threads)
+
+    def _planted_days(self, channel: str) -> np.ndarray:
+        stamps = self.injection.transactions[channel]["timestamp"].cast(pl.Datetime("us")).to_physical().to_numpy()
+        return self.store.day_of(stamps)
+
+    def truth(self) -> dict[str, pl.DataFrame]:
+        """What was planted. Only complete once every day has been asked for."""
+        by_pattern = {p.pattern_id: p for p in self.injection.patterns}
+        labelled = [
+            pl.DataFrame({"tx_id": "tx_" + pl.Series(self.numbers[channel]).cast(pl.String), "pattern_id": ids})
+            for channel, (ids, _) in self.planted.items()
+        ]
+        planted = pl.concat(labelled) if labelled else pl.DataFrame({"tx_id": [], "pattern_id": []}, schema={"tx_id": pl.String, "pattern_id": pl.String})
+        return {
+            **self.described,
+            "transactions": planted.with_columns(
+                pl.col("pattern_id").map_elements(lambda p: by_pattern[p].typology, return_dtype=pl.String).alias("typology"),
+                pl.col("pattern_id").map_elements(lambda p: by_pattern[p].is_fraud, return_dtype=pl.Boolean).alias("is_fraud"),
+            ),
+            "region": pl.DataFrame([{"group": g, **v} for g, v in enumerate(self.latent[entities.REGION].values)]),
+        }
+
+    def manifest(self, node_counts: dict[str, int], edge_counts: dict[str, int]) -> Manifest:
+        from graphfaker import __version__
+
+        return Manifest(
+            schema_name="fraud",
+            schema_digest=self.schema.digest(),
+            seed=self.seed,
+            shard_size=self.shard_size,
+            graphfaker_version=__version__,
+            created_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            node_counts=node_counts,
+            edge_counts=edge_counts,
+            extra={"fraud": self.config.model_dump(mode="json")},
+        )
 
 
 # ------------------------------------------------------------------ helpers
 
 
-def _drop_before_opening(frame: pl.DataFrame, fresh: pl.DataFrame) -> pl.DataFrame:
-    if frame.height == 0:
-        return frame
-    out = frame
-    for endpoint in ("source", "target"):
-        out = (
-            out.join(fresh.rename({"account": endpoint}), on=endpoint, how="left")
-            .filter(pl.col("opened").is_null() | (pl.col("timestamp").dt.date() >= pl.col("opened")))
-            .drop("opened")
-        )
-    return out
+def _joined(frames: list[pl.DataFrame]) -> pl.DataFrame:
+    """The frames as one, a column at a time, so the second copy in memory is one column."""
+    if not frames:
+        return pl.DataFrame({c: [] for c in TX_COLUMNS})
+    columns = pl.concat(frames, rechunk=False).get_columns()
+    frames.clear()
+    for i in range(len(columns)):
+        columns[i] = columns[i].rechunk()
+    return pl.DataFrame(columns)
+
+
+def _first_planted(injection: typologies.Injection) -> dict[str, np.datetime64]:
+    """The day of each account's first planted transaction."""
+    first: dict[str, np.datetime64] = {}
+    for frame in injection.transactions.values():
+        for end in ("source", "target"):
+            for account, ts in frame.group_by(end).agg(pl.col("timestamp").min()).iter_rows():
+                day = np.datetime64(ts, "D")
+                first[account] = min(day, first.get(account, day))
+    return first
 
 
 def _honest_openings(
-    pop: process.Population, injection: typologies.Injection, config: FraudConfig, rng: np.random.Generator
+    pop: process.Population, first_planted: dict[str, np.datetime64], config: FraudConfig, rng: np.random.Generator
 ) -> dict[int, np.datetime64]:
     """Accounts that open during the period for ordinary reasons.
 
@@ -160,16 +378,10 @@ def _honest_openings(
     the day of its first one, and one whose first falls on the first day is left as it was.
     """
     start = np.datetime64(config.period_start, "D")
-    open_accounts = np.flatnonzero(pop.account_status != "closed")
+    open_accounts = np.flatnonzero(~pop.account_status.is_("closed"))
     share = min(1.0, entities.NEW_ACCOUNTS_PER_DAY * config.period_days)
     chosen = np.sort(rng.choice(open_accounts, size=round(len(open_accounts) * share), replace=False))
     days = rng.random(len(chosen))
-    first_planted: dict[str, np.datetime64] = {}
-    for frame in injection.transactions.values():
-        for end in ("source", "target"):
-            for account, ts in frame.group_by(end).agg(pl.col("timestamp").min()).iter_rows():
-                day = np.datetime64(ts, "D")
-                first_planted[account] = min(day, first_planted.get(account, day))
     out: dict[int, np.datetime64] = {}
     for idx, u in zip(chosen.tolist(), days.tolist()):
         latest = config.period_days - 1
@@ -185,10 +397,10 @@ def _honest_openings(
 def _apply_openings(accounts: pl.DataFrame, opened_late: dict[int, np.datetime64]) -> pl.DataFrame:
     if not opened_late:
         return accounts
-    opened = accounts["opened_at"].to_list()
+    opened = accounts["opened_at"].to_numpy().astype("datetime64[D]")
     for idx, day in opened_late.items():
-        opened[idx] = day.astype("datetime64[D]").astype(dt.date)
-    return accounts.with_columns(pl.Series("opened_at", opened, dtype=pl.Date))
+        opened[idx] = day
+    return accounts.with_columns(pl.Series("opened_at", opened))
 
 
 def _apply_risk_profile(
@@ -239,121 +451,41 @@ def _weights(table: dict[str, float]) -> np.ndarray:
     return w / w.sum()
 
 
-def _apply_identity_overrides(customers: pl.DataFrame, injection: typologies.Injection) -> pl.DataFrame:
-    """Synthetic identities copy phone, street and city from their template."""
-    if not injection.customer_overrides:
-        return customers
-    columns = {c: customers[c].to_list() for c in ("phone", "street", "city")}
+def _identity_overrides(source: np.ndarray, injection: typologies.Injection) -> None:
+    """Synthetic identities have the phone, street and city of their template."""
     for idx, override in injection.customer_overrides.items():
-        template = override["template"]
-        for values in columns.values():
-            values[idx] = values[template]
-    return customers.with_columns([pl.Series(c, v) for c, v in columns.items()])
+        source[idx] = source[override["template"]]  # a template may be a copy itself
 
 
 def _add_device_links(
-    uses: pl.DataFrame, tables, links: list[tuple[int, int]], config: FraudConfig, rng: np.random.Generator
+    uses: pl.DataFrame, tables, links: np.ndarray, config: FraudConfig, rng: np.random.Generator
 ) -> pl.DataFrame:
-    """Add (customer, device) links, honest and guilty alike, to ``uses``.
+    """Add (customer, device) links, honest and guilty alike, to ``uses``, and write out the ids.
 
     Each is first seen on a day between the device's own first use and the period, whoever
     added it, and the rows are sorted by customer, so neither the date nor the row says why
     a link is there.
     """
-    cust_ids, dev_ids = tables["Customer"][ID], tables["Device"][ID]
-    if links:
-        pairs = np.array(links, dtype=np.int64)
-        device_first = tables["Device"]["first_seen"].gather(pairs[:, 1]).to_numpy().astype("datetime64[D]")
+    if len(links):
+        device_first = tables["Device"]["first_seen"].gather(links[:, 1]).to_numpy().astype("datetime64[D]")
         gap = (np.datetime64(config.period_start, "D") - device_first).astype(np.int64)
-        first_seen = device_first + (rng.random(len(pairs)) * gap).astype("timedelta64[D]")
+        first_seen = device_first + (rng.random(len(links)) * gap).astype("timedelta64[D]")
         extra = pl.DataFrame(
-            {
-                "source": cust_ids.gather(pairs[:, 0]),
-                "target": dev_ids.gather(pairs[:, 1]),
-                "first_seen": pl.Series(first_seen).cast(pl.Date),
-            }
+            {"source": links[:, 0].astype(np.int32), "target": links[:, 1].astype(np.int32), "first_seen": first_seen}
         )
         # The first link between a customer and a device wins, as before.
-        uses = pl.concat([uses, extra.select(uses.columns)]).unique(["source", "target"], keep="first", maintain_order=True)
-    place = pl.DataFrame({"source": cust_ids, "place": np.arange(len(cust_ids))})
-    return uses.join(place, on="source", how="left").sort("place", "first_seen", "target").drop("place")
-
-
-def _merge_transactions(
-    legit: dict[str, list[pl.DataFrame]],
-    injection: typologies.Injection,
-) -> tuple[dict[str, pl.DataFrame], pl.DataFrame]:
-    """Legitimate plus injected transactions per channel, numbered in time
-    order across channels, with the truth's transaction labels.
-
-    Memory is the constraint at scale (90M rows), so nothing here holds a
-    second copy of a whole channel. The process hands over each channel as the
-    list of parts it produced (a block of accounts, or a month of a
-    recurring flow); the injected rows are one more part. The global time
-    order is one ``argsort`` over an int64 timestamp array, ``tx_id`` is
-    attached one part at a time (adding a column copies the part, and the
-    original is dropped as soon as it has been used), and each channel is
-    then put in time order a column at a time. Left in generation order,
-    the injected rows would be the last rows of every file.
-    """
-    columns = ["source", "target", "amount", "timestamp", "memo", "recurring", "pattern_id"]
-    per_channel: dict[str, list[pl.DataFrame]] = {}
-    for channel in process.CHANNELS:
-        parts = [part for part in legit.pop(channel, []) if part.height]
-        injected = injection.transactions.get(channel)
-        if injected is not None and injected.height:
-            parts.append(injected.select(columns))
-        if parts:
-            per_channel[channel] = parts
-    legit.clear()
-    if not per_channel:
-        empty = pl.DataFrame({c: [] for c in TX_COLUMNS})
-        return {ch: empty for ch in process.CHANNELS}, pl.DataFrame({"tx_id": [], "pattern_id": [], "typology": [], "is_fraud": []})
-
-    # Time rank across channels: ties keep channel order, then part order,
-    # then row order, which is what a stable sort of the concatenated
-    # timestamps gives.
-    total = sum(part.height for parts in per_channel.values() for part in parts)
-    stamps = np.empty(total, dtype=np.int64)
-    at = 0
-    for parts in per_channel.values():
-        for part in parts:
-            stamps[at : at + part.height] = part["timestamp"].cast(pl.Datetime("us")).to_numpy().astype("datetime64[us]").view(np.int64)
-            at += part.height
-    order = np.argsort(stamps, kind="stable")
-    del stamps
-    ranks = np.empty(total, dtype=np.int32 if total < 2**31 else np.int64)
-    ranks[order] = np.arange(total, dtype=ranks.dtype)
-    del order
-
-    by_pattern = {p.pattern_id: p for p in injection.patterns}
-    edges: dict[str, pl.DataFrame] = {}
-    truth_parts = []
-    offset = 0
-    for channel in list(per_channel):
-        parts = per_channel.pop(channel)
-        finished, first = [], offset
-        for i in range(len(parts)):
-            part, parts[i] = parts[i], None  # release the original as we go
-            ids = pl.Series("tx_id", ranks[offset : offset + part.height])
-            offset += part.height
-            added = [("tx_" + ids.cast(pl.String)).alias("tx_id")]
-            if "pattern_id" not in part.columns:
-                added.append(pl.lit(None, dtype=pl.String).alias("pattern_id"))
-            part = part.with_columns(added)
-            truth_parts.append(part.filter(pl.col("pattern_id").is_not_null()).select(["tx_id", "pattern_id"]))
-            finished.append(part.select(TX_COLUMNS))
-        edges[channel] = in_time_order(finished, ranks[first:offset])
-    del ranks
-    labelled = pl.concat(truth_parts)
-    tx_truth = labelled.with_columns(
-        pl.col("pattern_id").map_elements(lambda p: by_pattern[p].typology, return_dtype=pl.String).alias("typology"),
-        pl.col("pattern_id").map_elements(lambda p: by_pattern[p].is_fraud, return_dtype=pl.Boolean).alias("is_fraud"),
+        uses = pl.concat([uses, extra]).unique(["source", "target"], keep="first", maintain_order=True)
+    uses = uses.sort("source", "first_seen")
+    target = tables["Device"][ID].gather(uses["target"])
+    # Two devices first seen on one day go by their ids. Few do, so only those are compared as text.
+    again = uses.select(pl.struct("source", "first_seen").rle_id())["source"]
+    tied = again.is_duplicated().arg_true()
+    if len(tied):
+        ordered = pl.DataFrame({"home": again.gather(tied), "target": target.gather(tied)}).sort("home", "target")
+        target = target.scatter(tied, ordered["target"])
+    return pl.DataFrame(
+        {"source": tables["Customer"][ID].gather(uses["source"]), "target": target, "first_seen": uses["first_seen"]}
     )
-    for channel in process.CHANNELS:
-        if channel not in edges:
-            edges[channel] = pl.DataFrame({c: [] for c in TX_COLUMNS})
-    return edges, tx_truth
 
 
 def _patterns_frame(injection: typologies.Injection, pop: process.Population) -> pl.DataFrame:

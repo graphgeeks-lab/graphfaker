@@ -893,7 +893,15 @@ def fraud(
         max=1.0,
         help="How much fraud accounts' own attributes look like everyone else's: 1 (default) the same, 0 all carry a risk profile. The transactions do not change.",
     ),
+    transactions_per_account: float = typer.Option(
+        None, min=0.001,
+        help="How busy the bank is: transactions per account over the period (default 9). Adds ordinary activity; the patterns stay the same.",
+    ),
     workers: int = typer.Option(1, help="Processes for entity sampling. Does not change the result."),
+    low_memory: bool = typer.Option(
+        False, "--low-memory",
+        help="Write straight to disk instead of building the bank in memory first. The same files, for banks that do not fit. Parquet only, and no reports.",
+    ),
     report: bool = typer.Option(True, help="Print the hardness, giveaway and realism reports."),
     blind: bool = typer.Option(False, "--blind", help="Keep the ground truth out of the database sink (it is still written to truth/ on disk)."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="No progress logging; warnings and errors only."),
@@ -908,7 +916,25 @@ def fraud(
 
     _quiet(quiet)
     options = {} if attribute_blend is None else {"attribute_blend": attribute_blend}
-    run = get("fraud").run(seed=seed, workers=workers, scale=scale, hardness=hardness, period_days=period_days, **options)
+    if transactions_per_account is not None:
+        options["transactions_per_account"] = transactions_per_account
+    options |= {"scale": scale, "hardness": hardness, "period_days": period_days}
+    if low_memory:
+        if sink != "parquet":
+            raise typer.BadParameter("--low-memory writes Parquet only; load the files into a database afterwards")
+        from graphfaker.domains.fraud import generate_to
+
+        try:
+            manifest = generate_to(out, seed=seed, workers=workers, force=force, **options)
+        except FileExistsError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=1) from exc
+        if as_json:
+            _dump({"manifest": manifest.model_dump()})
+        else:
+            typer.echo(f"wrote {sum(manifest.node_counts.values()):,} nodes and {sum(manifest.edge_counts.values()):,} edges to {out}")
+        return
+    run = get("fraud").run(seed=seed, workers=workers, **options)
     _write_sink(run, out, sink, blind, force)
     if as_json:
         _dump({

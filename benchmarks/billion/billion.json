@@ -1,0 +1,67 @@
+{
+ "commit": "ba1d196",
+ "seed": 42,
+ "scale": 10,
+ "transactions_per_account": 10.2,
+ "hardness": "medium",
+ "runs": [
+  {
+   "machine": "r7i.4xlarge, 16 vCPU",
+   "workers": 14,
+   "gen_s": 1103.8,
+   "peak_gb": 43.23,
+   "accounts": 100000000,
+   "tx": 1005723708,
+   "disk_gb": 18.98
+  },
+  {
+   "machine": "r7i.2xlarge, 8 vCPU",
+   "workers": 8,
+   "gen_s": 1280.5,
+   "peak_gb": 42.51,
+   "accounts": 100000000,
+   "tx": 1005723708,
+   "disk_gb": 18.98
+  }
+ ],
+ "structure": {
+  "accounts": 100000000,
+  "tx": 1005723708,
+  "planted tx with sender or receiver in its pattern": 1.0,
+  "patterns": 15000,
+  "patterns with every tx present": 15000,
+  "typologies": 11,
+  "avg accounts per fraud pattern": 6.36,
+  "fraud accounts %": 0.051,
+  "planted mean position in file": 0.481,
+  "tx/account median": 10.0,
+  "tx/account p99\u00f7median": 6.4,
+  "activity gini": 0.542,
+  "merchant gini": 0.647,
+  "top 1% merchants share": 0.156,
+  "transfer indegree gini": 0.654,
+  "repeat partner share": 0.552,
+  "same region share": 0.66,
+  "recurring share": 0.3,
+  "weekend share": 0.242,
+  "night share": 0.03,
+  "salary on 25-28,1 %": 100.0,
+  "amount median": 82.8,
+  "amount p99": 7781.0,
+  "channel mix": [
+   0.69,
+   0.272,
+   0.039
+  ],
+  "AUC tx count": 0.525,
+  "AUC received": 0.577,
+  "AUC largest amount": 0.638,
+  "AUC total sent": 0.596,
+  "late openings that are fraud %": 0.09,
+  "shared phone that are fraud %": 0.15,
+  "shared phone customers %": 4.2,
+  "shared address that are fraud %": 0.1,
+  "shared address customers %": 12.0,
+  "problems": "none"
+ }
+}

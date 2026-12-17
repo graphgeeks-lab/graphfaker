@@ -329,7 +329,10 @@ Three commands look at datasets and schema files without generating anything. `g
   | 0.001 | 10,000 | 90,000 | 22 | a second |
   | 0.01 | 100,000 | 900,000 | 22 | a few seconds |
   | 0.1 | 1,000,000 | 9,000,000 | 100 | under a minute |
-  | 1.0 | 10,000,000 | 90,000,000 | 1,000 | about seven minutes and 15 GB of memory; see Performance and limits |
+  | 1.0 | 10,000,000 | 90,000,000 | 1,000 | a minute and a half and 5 GB of memory with `--workers 6 --low-memory` |
+
+- `--transactions-per-account`: how busy the bank is, 9 by default. Raise it for more transactions without more customers; `--scale 1.0 --transactions-per-account 50` is about 500 million. The patterns stay the same, so fraud becomes a smaller share.
+- `--low-memory`: write straight to disk instead of building the bank in memory first. The files are the same. Use it from about `--scale 0.5` on a 16 GB machine. It writes Parquet only and skips the reports.
 
 - `--hardness`: how well the injected fraud hides in normal activity. It changes the amounts, the timing, the ring sizes, whether pattern accounts also have ordinary activity, and whether look-alike legitimate structures (decoys) are added.
 
@@ -454,22 +457,24 @@ For companies rather than documents, [docs/notebooks/register_resolution.ipynb](
 
 ## Performance and limits
 
-Generation is linear in the size of the data. Apple M3 Pro, single process, generation only, best of three runs; the same command at every scale:
+Generation is linear in the size of the data. A laptop with an Intel Core Ultra 7 255H (16 cores, 20 GB given to Linux), writing included:
 
 ```sh
-graphfaker fraud --scale 0.1 --seed 42 --out ./bank
+graphfaker fraud --scale 1.0 --seed 42 --workers 6 --low-memory --out ./bank
 ```
 
-| scale | accounts | transactions | 0.5.0 | 0.6.0 |
+| accounts | transactions | time | peak memory | files |
 |---|---|---|---|---|
-| 0.01 | 100K | 900K | 14.5 s | 1.1 s |
-| 0.1 | 1M | 9M | 159.8 s | 12.2 s |
-| 0.3 | 3M | 27M | 709.9 s | 39.8 s |
-| 1.0 | 10M | 90M | over 2 hours (Windows, 4 workers) | 7 min (Windows, single process, 0.6.1) |
+| 1M | 9M | 13 s | 1.1 GB | 0.2 GB |
+| 10M | 90M | 73 to 89 s | 4.9 GB | 1.9 GB |
+| 22.5M | 200M | 3.5 to 4.2 min | 10.3 GB | 4.1 GB |
+| 10M, busier (`--transactions-per-account 50.5`) | 496M | 4.6 to 5.7 min | 4.8 GB | 6.4 GB |
 
-At `scale=0.1` the time splits roughly 57% node attributes, 38% the transaction process, and the rest indexing and pattern injection. Only the first part is parallel, so four workers are worth about 1.5x from `scale=0.1` upward (an Amdahl bound of 1.6x) and nothing below it, where node types stay in process because the pool's start-up would cost more than it saves.
+On AWS with 16 vCPUs, a bank of 100 million accounts and 1,005,723,708 transactions took 18 minutes and 43 GB; [benchmarks/billion](benchmarks/billion/README.md) checks that it is still a useful bank.
 
-Memory: the transaction process works a block of accounts at a time and the channels are assembled without a second copy, so the peak is about twice the size of the final tables: on Windows 2.5 GB at `scale=0.1`, 5.2 GB at `scale=0.3` and 15 GB at `scale=1.0` (0.6.0 needed 32 GB). A full-size bank fits a 16 GB machine with little else running; 32 GB is comfortable. macOS reports lower peaks for the same runs because it compresses idle pages out of the resident set, so size from the Windows numbers.
+The ranges are two runs on a laptop that was doing other work. Memory follows the number of accounts, not transactions. With one worker, 90M took 165 s. Without `--low-memory` the whole bank is held in memory: 4.8 GB for 27M transactions, and more than 12 GB for 90M.
+
+A GPU would not help much. It is far faster at one step, picking a random account by weight, but that and every other step it could take add up to about a sixth of a run, and the rest is text and file writing. [docs/scaling.md](docs/scaling.md) has the comparison.
 
 Two other limits are unchanged. The social topology model is sequential and suits graphs up to about a million edges, which takes about 105 s (122,000 edges in 6.8 s). Balances are not tracked as a running ledger, so an account's balance is a starting attribute rather than the sum of its transactions.
 

@@ -171,6 +171,10 @@ class FraudConfig(BaseModel):
     #: accounts' own attributes look like everyone else's (see
     #: :class:`HardnessProfile`). ``None`` keeps the level's value.
     attribute_blend: float | None = Field(default=None, ge=0.0, le=1.0)
+    #: How busy the bank is: transactions per account over the period. ``None`` keeps the
+    #: convention's 9. Raising it adds ordinary activity; the accounts and the number of patterns
+    #: stay the same, so the fraud is a smaller share of the transactions.
+    transactions_per_account: float | None = Field(default=None, gt=0.0)
 
     # ---------------------------------------------------------------- derived
 
@@ -201,6 +205,8 @@ class FraudConfig(BaseModel):
 
     @property
     def num_transactions(self) -> int:
+        if self.transactions_per_account is not None:
+            return max(2_000, round(self.num_accounts * self.transactions_per_account))
         return max(2_000, round(BASE_TRANSACTIONS * self.scale))
 
     @property

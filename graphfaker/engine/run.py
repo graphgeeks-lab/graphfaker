@@ -93,18 +93,7 @@ class GraphRun:
         ``force`` deletes the leftovers first.
         """
         root = Path(directory)
-        leftover = stale_tables(root, self)
-        if leftover and not force:
-            names = sorted(str(path.relative_to(root)).replace("\\", "/") for path in leftover)
-            shown = ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
-            raise FileExistsError(
-                f"{root} already holds {len(names)} table(s) from an earlier run that this one does "
-                f"not replace ({shown}). Writing here would leave a dataset that is the union of "
-                "both, and every loader reads the directory rather than the manifest. Use another "
-                "directory, or replace the dataset: --force on the command line, force=True here."
-            )
-        for path in leftover:
-            path.unlink()
+        clear_stale_tables(root, _table_names(self), force=force)
 
         self.tables.write_parquet(root)
         (root / "truth").mkdir(parents=True, exist_ok=True)
@@ -122,18 +111,37 @@ def stale_tables(directory: str | Path, run: GraphRun) -> list[Path]:
     ``.parquet`` in them, so a directory holding somebody else's files is
     not something this reports on or removes.
     """
-    root = Path(directory)
-    expected = {
-        "nodes": set(run.tables.nodes),
-        "edges": set(run.tables.edges),
-        "truth": set(run.truth),
-    }
-    found = []
-    for folder, names in expected.items():
-        for path in sorted((root / folder).glob("*.parquet")):
-            if path.stem not in names:
-                found.append(path)
-    return found
+    return _stale(Path(directory), _table_names(run))
+
+
+def _table_names(run: GraphRun) -> dict[str, set[str]]:
+    return {"nodes": set(run.tables.nodes), "edges": set(run.tables.edges), "truth": set(run.truth)}
+
+
+def _stale(root: Path, expected: dict[str, set[str]]) -> list[Path]:
+    return [
+        path
+        for folder, names in expected.items()
+        for path in sorted((root / folder).glob("*.parquet"))
+        if path.stem not in names
+    ]
+
+
+def clear_stale_tables(root: Path, expected: dict[str, set[str]], *, force: bool) -> None:
+    """Refuse a directory holding tables that ``expected`` would not replace, or with ``force``
+    delete them. See :meth:`GraphRun.write` for why."""
+    leftover = _stale(root, expected)
+    if leftover and not force:
+        names = sorted(str(path.relative_to(root)).replace("\\", "/") for path in leftover)
+        shown = ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
+        raise FileExistsError(
+            f"{root} already holds {len(names)} table(s) from an earlier run that this one does "
+            f"not replace ({shown}). Writing here would leave a dataset that is the union of "
+            "both, and every loader reads the directory rather than the manifest. Use another "
+            "directory, or replace the dataset: --force on the command line, force=True here."
+        )
+    for path in leftover:
+        path.unlink()
 
 
 @contextlib.contextmanager

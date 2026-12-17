@@ -9,7 +9,7 @@ device-sharing collisions (households) that guilty sharing has to hide in.
 
 from __future__ import annotations
 
-import datetime as dt
+from collections.abc import Callable
 
 import numpy as np
 import polars as pl
@@ -177,8 +177,16 @@ def schema(config: FraudConfig) -> GraphSchema:
     )
 
 
-def build_nodes(config: FraudConfig, streams: Streams, shard_size: int, workers: int = 1) -> tuple[dict[str, pl.DataFrame], dict]:
-    """Sample every node table and return them with the latent group params."""
+def build_nodes(
+    config: FraudConfig,
+    streams: Streams,
+    shard_size: int,
+    workers: int = 1,
+    keep: Callable[[str, pl.DataFrame], pl.DataFrame] | None = None,
+) -> tuple[dict[str, pl.DataFrame], dict]:
+    """Sample every node table and return them with the latent group params.
+
+    ``keep`` sees each table as it is made and returns what to hold on to."""
     node_schema = schema(config)
     latent = sample_latent(node_schema, streams)
     children = dict(zip((n.name for n in node_schema.nodes), streams.spawn(len(node_schema.nodes))))
@@ -188,6 +196,8 @@ def build_nodes(config: FraudConfig, streams: Streams, shard_size: int, workers:
             tables[node.name] = sample_nodes(
                 node, node_schema, latent, tables, children[node.name], shard_size, workers=workers, executor=executor
             )
+            if keep is not None:
+                tables[node.name] = keep(node.name, tables[node.name])
     ordered = {node.name: tables[node.name] for node in node_schema.nodes}
     return ordered, latent
 
@@ -197,8 +207,11 @@ def add_account_dates(accounts: pl.DataFrame, config: FraudConfig, rng: np.rando
     account makes post-dates its opening. Ages are exponential: most
     accounts are a few years old, a few are very old."""
     age_days = rng.exponential(scale=900.0, size=accounts.height).astype(np.int64) + 1
-    opened = [config.period_start - dt.timedelta(days=int(d)) for d in age_days]
-    return accounts.with_columns(pl.Series("opened_at", opened, dtype=pl.Date))
+    return accounts.with_columns(pl.Series("opened_at", _days_before(config, age_days)))
+
+
+def _days_before(config: FraudConfig, days: np.ndarray) -> np.ndarray:
+    return np.datetime64(config.period_start, "D") - days.astype("timedelta64[D]")
 
 
 def owns_edges(accounts: pl.DataFrame) -> pl.DataFrame:
@@ -219,66 +232,53 @@ def uses_edges(
 
     Every customer gets a primary device; the surplus devices go to random
     customers as second devices; then a share of devices is also used by
-    another customer of the same region (a household). Returns the edges and
-    the device table with ``first_seen`` filled.
+    another customer of the same region (a household). Returns the edges, as
+    row positions rather than ids, and the device table with ``first_seen``
+    filled.
     """
     n_cust, n_dev = customers.height, devices.height
-    cust_ids = customers[ID].to_numpy()
-    dev_ids = devices[ID].to_numpy()
-    cust_region = customers[REGION].to_numpy()
+    region = customers[REGION].to_numpy()
 
     src = [np.arange(min(n_cust, n_dev))]
     dst = [np.arange(min(n_cust, n_dev))]
     if n_dev > n_cust:
-        extra = n_dev - n_cust
-        src.append(rng.integers(0, n_cust, size=extra))
+        src.append(rng.integers(0, n_cust, size=n_dev - n_cust))
         dst.append(np.arange(n_cust, n_dev))
-    src_idx = np.concatenate(src)
-    dst_idx = np.concatenate(dst)
+    src_idx, dst_idx = np.concatenate(src), np.concatenate(dst)
 
     # Household sharing: pick devices, then a second customer from the same
-    # region as the primary user.
-    by_region: dict[int, np.ndarray] = {
-        int(r): np.flatnonzero(cust_region == r) for r in np.unique(cust_region)
-    }
+    # region as the primary user. A pick that lands on that user adds nothing.
     n_shared = int(n_dev * HOUSEHOLD_SHARE_RATE)
-    shared_dev = rng.choice(n_dev, size=n_shared, replace=False) if n_shared else np.array([], dtype=int)
-    primary_of = {int(d): int(s) for s, d in zip(src_idx, dst_idx)}
-    extra_src, extra_dst = [], []
-    for d in shared_dev:
-        owner = primary_of[int(d)]
-        pool = by_region[int(cust_region[owner])]
-        if len(pool) < 2:
-            continue
-        other = int(rng.choice(pool))
-        if other == owner:
-            continue
-        extra_src.append(other)
-        extra_dst.append(int(d))
-    src_idx = np.concatenate([src_idx, np.array(extra_src, dtype=int)])
-    dst_idx = np.concatenate([dst_idx, np.array(extra_dst, dtype=int)])
+    shared = rng.choice(n_dev, size=n_shared, replace=False) if n_shared else np.array([], dtype=int)
+    by_region, first, size = _grouped(region)
+    home = region[src_idx[shared]]  # device d is row d: primary users come first, in device order
+    shared, home = shared[size[home] >= 2], home[size[home] >= 2]
+    other = by_region[first[home] + rng.integers(0, size[home])] if len(shared) else shared
+    real = other != src_idx[shared]
+    src_idx = np.concatenate([src_idx, other[real]])
+    dst_idx = np.concatenate([dst_idx, shared[real]])
 
-    days_before = rng.exponential(scale=400.0, size=len(src_idx)).astype(np.int64) + 1
-    first_seen = [config.period_start - dt.timedelta(days=int(d)) for d in days_before]
-    edges = pl.DataFrame(
-        {
-            "source": cust_ids[src_idx],
-            "target": dev_ids[dst_idx],
-            "first_seen": pl.Series(first_seen, dtype=pl.Date),
-        }
-    )
-    device_first = edges.group_by("target").agg(pl.col("first_seen").min()).rename({"target": ID})
-    devices = devices.join(device_first, on=ID, how="left")
-    return edges, devices
+    first_seen = _days_before(config, rng.exponential(scale=400.0, size=len(src_idx)).astype(np.int64) + 1)
+    earliest = np.full(n_dev, np.iinfo(np.int64).max)
+    np.minimum.at(earliest, dst_idx, first_seen.astype(np.int64))
+    edges = pl.DataFrame({"source": src_idx.astype(np.int32), "target": dst_idx.astype(np.int32), "first_seen": first_seen})
+    return edges, devices.with_columns(pl.Series("first_seen", earliest.astype("datetime64[D]")))
+
+
+def _grouped(region: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Customers sorted by region, and where each region starts and how many it has."""
+    size = np.bincount(region)
+    return np.argsort(region, kind="stable"), np.cumsum(size) - size, size
 
 
 def add_households(
-    customers: pl.DataFrame, uses: pl.DataFrame, devices: pl.DataFrame, rng: np.random.Generator
-) -> tuple[pl.DataFrame, list[tuple[int, int]]]:
+    customers: pl.DataFrame, uses: pl.DataFrame, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Customers who live together: one address, sometimes one phone, sometimes one device.
 
-    Returns the customer table and the (customer, device) links to add. Who is chosen does not
-    depend on the patterns.
+    Returns, for every customer, whose phone and whose address they have (their own row, outside
+    a household), and the (customer, device) links to add. Who is chosen does not depend on the
+    patterns.
     """
     region = customers[REGION].to_numpy()
     order = rng.permutation(customers.height)[: int(customers.height * HOUSEHOLD_CUSTOMER_SHARE)]
@@ -286,26 +286,30 @@ def add_households(
     sizes = rng.choice(
         list(HOUSEHOLD_SIZES), size=len(order), p=np.array(list(HOUSEHOLD_SIZES.values())) / sum(HOUSEHOLD_SIZES.values())
     )
-    columns = {c: customers[c].to_list() for c in ("phone", "street", "city")}
-    device_index = dict(zip(devices[ID].to_list(), range(devices.height)))
-    first_device = dict(uses.group_by("source", maintain_order=True).agg(pl.col("target").first()).iter_rows())
-    ids = customers[ID]
-    links: list[tuple[int, int]] = []
-    at = household = 0
-    while at < len(order):
-        members = order[at : at + int(sizes[household])]
-        members = members[region[members] == region[members[0]]].tolist()  # a region's leftovers are a smaller home
-        at += len(members)
-        household += 1
-        shares_phone, shares_device = rng.random(2) < (HOUSEHOLD_PHONE_RATE, HOUSEHOLD_DEVICE_RATE)
-        head, others = members[0], members[1:]
-        device = first_device.get(ids[head])
-        for m in others:
-            for c in ("phone", "street", "city") if shares_phone else ("street", "city"):
-                columns[c][m] = columns[c][head]
-            if shares_device and device is not None:
-                links.append((m, device_index[device]))
-    return customers.with_columns([pl.Series(c, v) for c, v in columns.items()]), links
+    # Cut each region's run into homes of the sizes drawn; a region's leftovers are a smaller home.
+    starts, used, at = [], 0, 0
+    for members in np.unique(region[order], return_counts=True)[1].tolist():
+        ends = np.cumsum(sizes[used : used + members])
+        homes = int(np.searchsorted(ends, members, side="left")) + 1
+        starts.append(at + np.concatenate([[0], ends[: homes - 1]]))
+        used, at = used + homes, at + members
+    if not starts:
+        own = np.arange(customers.height)
+        return own, own.copy(), np.empty((0, 2), dtype=np.int64)
+    start = np.concatenate(starts)
+    shares_phone, shares_device = (rng.random((len(start), 2)) < (HOUSEHOLD_PHONE_RATE, HOUSEHOLD_DEVICE_RATE)).T
+    home = np.repeat(np.arange(len(start)), np.diff(np.append(start, len(order))))
+    head = order[start][home]
+
+    address = np.arange(customers.height)
+    address[order] = head
+    phone = np.arange(customers.height)
+    phone[order[shares_phone[home]]] = head[shares_phone[home]]
+
+    device = np.full(customers.height, -1, dtype=np.int64)
+    device[uses["source"].to_numpy()[::-1]] = uses["target"].to_numpy()[::-1]  # the first listed wins
+    joins = shares_device[home] & (head != order) & (device[head] >= 0)
+    return phone, address, np.column_stack([order[joins], device[head[joins]]])
 
 
 def public_device_links(customers: pl.DataFrame, devices: pl.DataFrame, rng: np.random.Generator) -> list[tuple[int, int]]:

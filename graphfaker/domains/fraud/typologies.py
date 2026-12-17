@@ -118,7 +118,7 @@ class TypologyContext(InjectionContext):
         self.merchants = merchants
         self.n_customers = n_customers
         self.n_devices = n_devices
-        usable = np.isin(pop.account_type, ["checking", "business", "savings"]) & (pop.account_status != "closed")
+        usable = pop.account_type.is_("checking", "business", "savings") & ~pop.account_status.is_("closed")
         self.eligible = np.flatnonzero(usable)
         # Recruitment is uniform over eligible accounts. Weighting it towards
         # active accounts was tried as camouflage and measured to do the
@@ -127,12 +127,12 @@ class TypologyContext(InjectionContext):
         # better; ring size (``size_scale``) is the lever for degree.
         self.recruit_weight = np.ones(pop.n_accounts)
         self._uniform_recruitment = True
-        self.credit = np.flatnonzero((pop.account_type == "credit") & (pop.account_status == "active"))
+        self.credit = np.flatnonzero(pop.account_type.is_("credit") & pop.account_status.is_("active"))
         # decoys draw from these; computed once, not per pattern (each is a
         # pass over every account)
-        is_business = pop.account_type == "business"
-        self.business_active = np.flatnonzero(is_business & (pop.account_status == "active"))
-        self.business_open = np.flatnonzero(is_business & (pop.account_status != "closed"))
+        is_business = pop.account_type.is_("business")
+        self.business_active = np.flatnonzero(is_business & pop.account_status.is_("active"))
+        self.business_open = np.flatnonzero(is_business & ~pop.account_status.is_("closed"))
         self.rows: dict[str, list[tuple]] = {PAYS: [], TRANSFERS: [], WIRES: []}
         # Memos come from their own stream, spawned without advancing ``rng``, so fixing the
         # memo leak changes memos only: the same accounts, amounts and times as before.

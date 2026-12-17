@@ -16,7 +16,8 @@ rather than through a file.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -161,6 +162,42 @@ def write_parquet(frame: pl.DataFrame, path: str | Path, chunk: int = WRITE_CHUN
         writer.write_table(first)
         for start in range(chunk, frame.height, chunk):
             writer.write_table(frame.slice(start, chunk).to_arrow().cast(first.schema))
+
+
+class ParquetAppender:
+    """One Parquet file per relationship, grown a block at a time.
+
+    For edges that are produced in order and are too many to hold. The files are what
+    :func:`write_parquet` would give, except that a row group is a block (or a
+    :data:`WRITE_CHUNK` of one). Each file is written by its own thread.
+    """
+
+    def __init__(self, directory: Path, names: Iterable[str]):
+        self.directory = Path(directory)
+        self.rows = dict.fromkeys(names, 0)
+        self._writers: dict[str, Any] = {}
+
+    def __enter__(self) -> ParquetAppender:
+        self._pool = ThreadPoolExecutor(len(self.rows))
+        return self
+
+    def write(self, block: dict[str, pl.DataFrame]) -> None:
+        list(self._pool.map(self._append, block, block.values()))
+
+    def _append(self, name: str, frame: pl.DataFrame) -> None:
+        import pyarrow.parquet as pq
+
+        for start in range(0, frame.height, WRITE_CHUNK):
+            table = frame.slice(start, WRITE_CHUNK).to_arrow()
+            if name not in self._writers:
+                self._writers[name] = pq.ParquetWriter(str(self.directory / f"{name}.parquet"), table.schema, compression="zstd")
+            self._writers[name].write_table(table)
+        self.rows[name] += frame.height
+
+    def __exit__(self, *failure: object) -> None:
+        self._pool.shutdown()
+        for writer in self._writers.values():
+            writer.close()
 
 
 def _drop_none(data: dict[str, Any]) -> dict[str, Any]:
