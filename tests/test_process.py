@@ -343,6 +343,11 @@ def test_the_packs_declare_their_timing_and_still_produce_the_same_bytes():
     activity before their opening and the rest of the budget is spent elsewhere. Rows also moved
     into time order in all three packs, which a digest does not see.
 
+    And once more when a mule that was already in another pattern stopped opening after that one's
+    transactions. Checked when it moved: one account opens earlier, so it keeps more of its
+    ordinary transactions, and the ones drawn after those move with the budget. The move to drawing
+    transactions as numbers, made just before, changed nothing: seven banks matched row for row.
+
     The coordination digest moved when planted follows stopped sharing one date and sockpuppets
     moved onto their shared device instead of adding it to their own. Checked when it moved: every
     node, event and truth table is identical, ``FOLLOWS`` holds the same links with new dates on the
@@ -351,7 +356,7 @@ def test_the_packs_declare_their_timing_and_still_produce_the_same_bytes():
     from graphfaker.domains import get
     from graphfaker.engine.run import fingerprint
 
-    assert fingerprint(get("fraud").run(scale=0.004, seed=42)) == "29f09c4275a68fa3"
+    assert fingerprint(get("fraud").run(scale=0.004, seed=42)) == "fdcca00b08e9f27d"
     assert fingerprint(get("supply_chain").run(scale=0.004, seed=42)) == "f60024d3d08e4dbc"
     assert fingerprint(get("coordination").run(scale=0.0006, seed=5)) == "f8ef0994ff7474ae"
 

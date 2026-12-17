@@ -88,7 +88,7 @@ Domains
    :members: FraudConfig, HardnessProfile
 
 .. automodule:: graphfaker.domains.fraud.generate
-   :members: generate
+   :members: generate, generate_to
 
 .. automodule:: graphfaker.domains.fraud.hardness
    :members: hardness_report, realism_report, HardnessReport

@@ -26,7 +26,22 @@ measurements; see ``docs/fraud-generation.md``.
 **Changed:** a fraud bank from a given seed differs from 1.7.0's. The patterns and their accounts are
 the same; addresses, openings, device links, memos and ordinary transactions are not. To reproduce
 anything measured on an older version, the rank-agreement study included, install that version.
-Generation took about a fifth to a quarter longer and 6 to 9% more memory at ``scale=0.1`` and ``0.3``.
+
+**Large banks: 90 million transactions in about 80 seconds, 500 million in five to six minutes**, on
+a 16-core laptop. At 27 million it is 21 to 34 seconds with the write, against 56 for 1.7.0.
+
+* Transactions are drawn and sorted as numbers and written out as text a day at a time, with
+  threads for the searching and sorting. This does not change a bank: seven were compared with the
+  code before it, row for row.
+* ``graphfaker fraud --low-memory`` and ``fraud.generate_to(directory, ...)`` write straight to disk,
+  so a bank no longer has to fit in memory. The files are the same. 10 million accounts need about
+  5 GB whatever the number of transactions, 22.5 million about 10 GB.
+* ``transactions_per_account`` makes a bank busier without adding customers. The default is still 9
+  over 90 days.
+
+**Fixed:** generating a bank of a few hundred accounts could run forever. And a mule that was already
+in another pattern could be given an opening date after that one's transactions: 38 transactions
+in a 90-million-transaction bank, which nothing honest could produce.
 
 **Coordination campaigns no longer show in how their links were built.**
 

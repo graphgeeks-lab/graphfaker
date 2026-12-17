@@ -40,6 +40,7 @@ Relationships: `OWNS` (customer to account), `USES` (customer to device), and th
 | `hardness` | `medium` | `low`, `medium` or `high`: how well the fraud hides in normal activity |
 | `period_start`, `period_days` | 2024-01-01, 90 | the span of transaction history |
 | `reporting_threshold` | 10000 | the cash reporting threshold structuring stays under |
+| `transactions_per_account` | 9 | how busy the bank is over the period; adds ordinary activity, not accounts or patterns |
 | `patterns` | derived from scale | how many of each typology to inject, e.g. `{"cycle": 10, "fan_in": 5}` |
 | `regions` | 8 | latent regions; income, balances, merchant choice and transfer partners correlate within one |
 

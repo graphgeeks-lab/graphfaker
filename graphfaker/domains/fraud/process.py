@@ -25,8 +25,9 @@ simplification and is noted in the design document.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -39,6 +40,7 @@ from graphfaker.domains.fraud.entities import (
     REGION,
     STATUS_ACTIVITY,
 )
+from graphfaker.engine.events import EVENT, cumulative_weights, weighted_positions
 from graphfaker.engine.process import (
     actor_counts,
     actor_mix_matrix,
@@ -155,6 +157,8 @@ INCOME_ELASTICITY = 0.5
 TRANSFER_MEMOS = ["", "rent share", "dinner", "gift", "invoice", "loan repayment", "tickets", "thanks",
                   "deposit", "order"]
 TRANSFER_MEMO_WEIGHTS = [40, 8, 12, 10, 8, 6, 6, 10, 4, 5]
+#: Every memo the ordinary process writes; an event holds the position.
+MEMOS = [*TRANSFER_MEMOS, "salary", "international transfer"]
 
 #: Share of the P2P layer that goes to a known contact rather than a stranger.
 CONTACT_RATE = 0.75
@@ -221,6 +225,27 @@ PROCESS = ProcessSpec(
 )
 
 
+class Categories:
+    """A short text column as small integers. ``column.is_("checking", "credit")`` is a mask.
+
+    As fixed-width text, account type and status took 60 bytes an account between them."""
+
+    def __init__(self, column: pl.Series):
+        self.names: list[str] = column.unique().sort().to_list()
+        place = {name: i for i, name in enumerate(self.names)}
+        self.codes = column.replace_strict(place, return_dtype=pl.Int8).to_numpy()
+
+    def __len__(self) -> int:
+        return len(self.codes)
+
+    def is_(self, *names: str) -> np.ndarray:
+        return np.isin(self.codes, [i for i, name in enumerate(self.names) if name in names])
+
+    def lookup(self, table: Mapping[str, Any]) -> np.ndarray:
+        """``table[value]`` for every row."""
+        return np.array([table[name] for name in self.names], dtype=float)[self.codes]
+
+
 @dataclass
 class Population:
     """Column arrays the process and the typologies both read.
@@ -229,31 +254,31 @@ class Population:
     (16 bytes a row); as numpy object arrays they would be a Python string
     per row, about four times that, and at ``scale=1.0`` more than a
     gigabyte for nothing. ``ids[i]`` gives one id, ``ids.gather(index)`` many.
-    The short categorical columns are fixed-width numpy strings.
     """
 
     account_ids: pl.Series
     account_region: np.ndarray
-    account_type: np.ndarray
-    account_status: np.ndarray
+    account_type: Categories
+    account_status: Categories
     account_customer: np.ndarray  # index into customers
     account_opened: np.ndarray  # datetime64[D]
     customer_ids: pl.Series
     customer_region: np.ndarray
-    customer_segment: np.ndarray
+    customer_segment: Categories
     customer_log_income: np.ndarray
     customer_activity: np.ndarray
     merchant_ids: pl.Series
     merchant_region: np.ndarray
-    merchant_category: np.ndarray
+    merchant_category: Categories
     merchant_prominence: np.ndarray
     counterparty_ids: pl.Series
     period_start: np.datetime64  # [s]
     period_days: int
+    _sizes: dict[str, int] = field(default_factory=dict)
 
     @property
     def n_accounts(self) -> int:
-        return len(self.account_ids)
+        return self.size("account")
 
     @functools.cached_property
     def account_log_income(self) -> np.ndarray:
@@ -263,12 +288,21 @@ class Population:
     def _mean_log_income(self) -> float:
         return float(self.customer_log_income.mean())
 
-    @property
+    @functools.cached_property
     def account_weight(self) -> np.ndarray:
         """Relative transaction rate of every account."""
-        type_factor = np.vectorize(ACCOUNT_ACTIVITY.get)(self.account_type)
-        status_factor = np.vectorize(STATUS_ACTIVITY.get)(self.account_status)
+        type_factor = self.account_type.lookup(ACCOUNT_ACTIVITY)
+        status_factor = self.account_status.lookup(STATUS_ACTIVITY)
         return self.customer_activity[self.account_customer] * type_factor * status_factor
+
+    @functools.cached_property
+    def merchant_spend(self) -> tuple[np.ndarray, np.ndarray]:
+        """Each merchant's log-amount mean and spread, from its category."""
+        category = self.merchant_category
+        return (
+            category.lookup({name: MERCHANT_CATEGORIES[name][0] for name in category.names}),
+            category.lookup({name: MERCHANT_CATEGORIES[name][1] for name in category.names}),
+        )
 
     def ids(self, table: str, index: np.ndarray) -> pl.Series:
         """The ids at ``index`` of ``account``, ``merchant`` or ``counterparty``
@@ -286,6 +320,15 @@ class Population:
             return table_ids.gather(np.asarray(index, dtype=np.int64))
         return (prefix + pl.Series(np.asarray(index, dtype=np.int64)).cast(pl.String)).alias("id")
 
+    def positions(self, table: str, ids: pl.Series) -> np.ndarray:
+        """The row position of each id: what :meth:`ids` undoes."""
+        prefix = self._prefix(table)
+        if prefix is not None:
+            return ids.str.strip_prefix(prefix).cast(pl.Int32).to_numpy()
+        table_ids: pl.Series = getattr(self, f"{table}_ids")
+        rows = pl.DataFrame({"id": table_ids, "at": np.arange(len(table_ids), dtype=np.int32)})
+        return pl.DataFrame({"id": ids}).join(rows, on="id", how="left", maintain_order="left")["at"].to_numpy()
+
     @functools.cached_property
     def _prefixes(self) -> dict[str, str | None]:
         found: dict[str, str | None] = {}
@@ -302,6 +345,22 @@ class Population:
     def _prefix(self, table: str) -> str | None:
         return self._prefixes[table]
 
+    def forget_entities(self) -> None:
+        """Let go of what only placing patterns needs: the prefixes are enough to write ids."""
+        self.customer_ids = self.customer_ids.clear()
+        for table in ("account", "merchant", "counterparty"):
+            if self._prefix(table) is not None:
+                self._sizes[table] = len(getattr(self, f"{table}_ids"))
+                setattr(self, f"{table}_ids", getattr(self, f"{table}_ids").clear())
+
+    def size(self, table: str) -> int:
+        return self._sizes.get(table, len(getattr(self, f"{table}_ids")))
+
+    def forget_activity(self) -> None:
+        """Let go of what only drawing transactions needs. Ids can still be written out."""
+        self.__dict__.pop("account_weight", None)
+        self.__dict__.pop("account_log_income", None)
+
     def income_factor(self, account_idx: np.ndarray) -> np.ndarray:
         """Spending relative to the average earner; cached inputs, because the
         typologies ask for one account at a time."""
@@ -313,13 +372,6 @@ class Population:
         if mask is not None:
             selected &= mask
         return np.flatnonzero(selected)
-
-
-def _fixed(column: pl.Series) -> np.ndarray:
-    """A short string column as a fixed-width numpy array: comparisons and
-    ``np.isin`` work as on an object array, without a Python object per row."""
-    width = max(1, int(column.str.len_chars().max() or 1))
-    return column.to_numpy().astype(f"U{width}")
 
 
 def population(tables: dict[str, pl.DataFrame], config: FraudConfig) -> Population:
@@ -334,18 +386,18 @@ def population(tables: dict[str, pl.DataFrame], config: FraudConfig) -> Populati
     return Population(
         account_ids=accounts[ID],
         account_region=accounts[REGION].to_numpy(),
-        account_type=_fixed(accounts["account_type"]),
-        account_status=_fixed(accounts["status"]),
+        account_type=Categories(accounts["account_type"]),
+        account_status=Categories(accounts["status"]),
         account_customer=account_customer,
         account_opened=accounts["opened_at"].to_numpy().astype("datetime64[D]"),
         customer_ids=customers[ID],
         customer_region=customers[REGION].to_numpy(),
-        customer_segment=_fixed(customers["segment"]),
+        customer_segment=Categories(customers["segment"]),
         customer_log_income=customers["log_income"].to_numpy().astype(float),
         customer_activity=customers["activity"].to_numpy().astype(float),
         merchant_ids=merchants[ID],
         merchant_region=merchants[REGION].to_numpy(),
-        merchant_category=_fixed(merchants["category"]),
+        merchant_category=Categories(merchants["category"]),
         merchant_prominence=merchants["prominence"].to_numpy().astype(float),
         counterparty_ids=counterparties[ID],
         period_start=np.datetime64(config.period_start.isoformat(), "s"),
@@ -385,30 +437,15 @@ def monthly_dates(pop: Population, day_of_month: np.ndarray) -> list[np.ndarray]
     return engine_monthly_dates(pop.period_start, pop.period_days, day_of_month)
 
 
-def _frame(
-    source, target, amount, timestamp, memo: str | np.ndarray | None = None, recurring: bool = False
-) -> pl.DataFrame:
-    """One channel's transactions. ``source`` and ``target`` are id columns
-    (see :meth:`Population.ids`); ``memo`` is one string for every row or an
-    array of them. Constant columns are built by polars, not as arrays of
-    Python objects, which is what keeps 90M rows in a few gigabytes."""
-    n = len(source)
-    if memo is None:
-        memo_column = pl.repeat("", n, dtype=pl.String, eager=True)
-    elif isinstance(memo, str):
-        memo_column = pl.repeat(memo, n, dtype=pl.String, eager=True)
-    else:
-        memo_column = pl.Series(np.asarray(memo, dtype=object), dtype=pl.String)
-    return pl.DataFrame(
-        {
-            "source": pl.Series(source, dtype=pl.String) if not isinstance(source, pl.Series) else source,
-            "target": pl.Series(target, dtype=pl.String) if not isinstance(target, pl.Series) else target,
-            "amount": np.round(np.asarray(amount, dtype=float), 2),
-            "timestamp": np.asarray(timestamp).astype("datetime64[us]"),
-            "memo": memo_column,
-            "recurring": pl.repeat(recurring, n, dtype=pl.Boolean, eager=True),
-        }
-    )
+def _events(source, target, amount, timestamp, memo: int | np.ndarray = 0, recurring: bool = False) -> np.ndarray:
+    """One block of a channel as :data:`~graphfaker.engine.events.EVENT` records. ``source`` and
+    ``target`` are row positions, ``memo`` a position in :data:`MEMOS` or one per row."""
+    out = np.empty(len(source), dtype=EVENT)
+    out["source"], out["target"] = source, target
+    out["amount"] = np.round(np.asarray(amount, dtype=float), 2)
+    out["stamp"] = np.asarray(timestamp).astype("datetime64[us]").astype(np.int64)
+    out["memo"], out["recurring"] = memo, recurring
+    return out
 
 
 # --------------------------------------------------------------- merchants
@@ -419,20 +456,21 @@ class MerchantIndex:
 
     def __init__(self, pop: Population):
         self.pop = pop
+        #: (region, category) -> the merchants and their cumulative weights.
         self._by_key: dict[tuple[int | None, str | None], tuple[np.ndarray, np.ndarray]] = {}
 
     def _entry(self, region: int | None, category: str | None) -> tuple[np.ndarray, np.ndarray]:
         key = (region, category)
         if key not in self._by_key:
-            mask = np.ones(len(self.pop.merchant_ids), dtype=bool)
+            mask = np.ones(self.pop.size("merchant"), dtype=bool)
             if region is not None:
                 mask &= self.pop.merchant_region == region
             if category is not None:
-                mask &= self.pop.merchant_category == category
+                mask &= self.pop.merchant_category.is_(category)
             idx = np.flatnonzero(mask)
             prominence = self.pop.merchant_prominence[idx]
             weights = prominence / prominence.sum() if len(idx) else prominence
-            self._by_key[key] = (idx, weights)
+            self._by_key[key] = (idx, cumulative_weights(weights) if len(idx) else weights)
         return self._by_key[key]
 
     def choose(self, rng: np.random.Generator, n: int, region: int | None, category: str | None) -> np.ndarray:
@@ -441,7 +479,7 @@ class MerchantIndex:
             idx, weights = self._entry(None, category)
         if len(idx) == 0:
             idx, weights = self._entry(None, None)
-        return rng.choice(idx, size=n, p=weights)
+        return idx[weighted_positions(rng, weights, n)]
 
     def choose_for_accounts(
         self, rng: np.random.Generator, account_idx: np.ndarray, category: str | None
@@ -462,10 +500,8 @@ class MerchantIndex:
 def merchant_amounts(
     rng: np.random.Generator, pop: Population, merchant_idx: np.ndarray, account_idx: np.ndarray
 ) -> np.ndarray:
-    categories = pop.merchant_category[merchant_idx]
-    mu = np.vectorize(lambda c: MERCHANT_CATEGORIES[c][0])(categories)
-    sigma = np.vectorize(lambda c: MERCHANT_CATEGORIES[c][1])(categories)
-    return rng.lognormal(mu, sigma) * pop.income_factor(account_idx)
+    mu, sigma = pop.merchant_spend
+    return rng.lognormal(mu[merchant_idx], sigma[merchant_idx]) * pop.income_factor(account_idx)
 
 
 # --------------------------------------------------------------- contacts
@@ -490,11 +526,10 @@ def build_contacts(rng: np.random.Generator, pop: Population, weights: np.ndarra
     n = pop.n_accounts
     counts = rng.integers(2, 7, size=n)
     offsets = np.concatenate([[0], np.cumsum(counts)[:-1]])
-    partners = np.empty(counts.sum(), dtype=np.int64)
-    global_p = weights / weights.sum()
+    partners = np.empty(counts.sum(), dtype=np.int32)
+    anyone = cumulative_weights(weights / weights.sum())
     regions = np.unique(pop.account_region)
     region_members = {int(r): np.flatnonzero(pop.account_region == r) for r in regions}
-    region_p = {r: weights[m] / weights[m].sum() for r, m in region_members.items()}
 
     source_of_slot = np.repeat(np.arange(n), counts)
     local = rng.random(len(source_of_slot)) < 0.7
@@ -505,16 +540,17 @@ def build_contacts(rng: np.random.Generator, pop: Population, weights: np.ndarra
         if len(members) < 2:
             local[rows] = False
             continue
-        partners[rows] = rng.choice(members, size=len(rows), p=region_p[int(region)])
+        nearby = cumulative_weights(weights[members] / weights[members].sum())
+        partners[rows] = members[weighted_positions(rng, nearby, len(rows))]
     rows = np.flatnonzero(~local)
-    partners[rows] = rng.choice(n, size=len(rows), p=global_p)
+    partners[rows] = weighted_positions(rng, anyone, len(rows))
 
     # Resample the rare self-partner.
     for _ in range(5):
         bad = np.flatnonzero(partners == source_of_slot)
         if not len(bad):
             break
-        partners[bad] = rng.choice(n, size=len(bad), p=global_p)
+        partners[bad] = weighted_positions(rng, anyone, len(bad))
     return Contacts(offsets=offsets, counts=counts, partners=partners)
 
 
@@ -525,50 +561,38 @@ def recurring_participation(pop: Population, budget: int) -> float:
     """Fraction of eligible accounts that take part in scheduled flows so that
     recurring events stay near :data:`RECURRING_SHARE` of the budget."""
     months = max(1, round(pop.period_days / 30))
-    checking = int(((pop.account_status == "active") & (pop.account_type == "checking")).sum())
+    checking = int((pop.account_status.is_("active") & pop.account_type.is_("checking")).sum())
     per_month = checking * (RENT_RATE + UTILITY_RATE * 1.5 + SUBSCRIPTION_MEAN + 1.0)
     expected = per_month * months
     return float(min(1.0, RECURRING_SHARE * budget / expected)) if expected else 1.0
 
 
-Finish = Callable[[pl.DataFrame], pl.DataFrame] | None
-
-
-def _keep(frames: dict[str, list[pl.DataFrame]], channel: str, finish: Finish, part: pl.DataFrame) -> None:
-    """Append a freshly built part, filtered by ``finish`` first so the
-    unfiltered block is released as soon as it has been used."""
-    if finish is not None:
-        part = finish(part)
-    if part.height:
-        frames[channel].append(part)
+#: Takes a channel and its next block of events, keeps the ones that stand, and says how many.
+Emit = Callable[[str, np.ndarray], int]
 
 
 def recurring_flows(
     rng: np.random.Generator,
     pop: Population,
     merchants: MerchantIndex,
+    emit: Emit,
     participation: float = 1.0,
-    finish: Finish = None,
-) -> dict[str, list[pl.DataFrame]]:
-    frames: dict[str, list[pl.DataFrame]] = {PAYS: [], TRANSFERS: []}
-    active = pop.account_status == "active"
-    checking = active & (pop.account_type == "checking")
-    business = active & (pop.account_type == "business")
+) -> int:
+    """Salaries, rent, utilities and subscriptions. Returns how many were kept."""
+    kept = 0
+    active = pop.account_status.is_("active")
+    checking = active & pop.account_type.is_("checking")
+    business = active & pop.account_type.is_("business")
     checking_idx = np.flatnonzero(checking)
 
     # --- salary: employer (business account) -> the customer's first checking
     #     account, monthly on payday.
-    first_checking: dict[int, int] = {}
-    for idx in checking_idx:
-        first_checking.setdefault(int(pop.account_customer[idx]), int(idx))
-    employed = [
-        (cust, acc)
-        for cust, acc in first_checking.items()
-        if pop.customer_segment[cust] != "business" and rng.random() < participation
-    ]
-    if employed and business.any():
-        cust_idx = np.array([c for c, _ in employed])
-        acc_idx = np.array([a for _, a in employed])
+    _, first = np.unique(pop.account_customer[checking_idx], return_index=True)
+    acc_idx = checking_idx[np.sort(first)]
+    acc_idx = acc_idx[~pop.customer_segment.is_("business")[pop.account_customer[acc_idx]]]
+    acc_idx = acc_idx[rng.random(len(acc_idx)) < participation]
+    if len(acc_idx) and business.any():
+        cust_idx = pop.account_customer[acc_idx]
         employer = np.empty(len(acc_idx), dtype=np.int64)
         biz_by_region = {
             int(r): np.flatnonzero(business & (pop.account_region == r)) for r in np.unique(pop.account_region)
@@ -588,23 +612,12 @@ def recurring_flows(
             hour = hours_of_day(rng, PROCESS.channel("salary").timing.hour, int(ok.sum()))
             ts = stamps[ok] + (hour * 3_600).astype("timedelta64[s]")
             amount = monthly[ok] * rng.normal(1.0, 0.01, size=ok.sum())
-            _keep(
-                frames,
-                TRANSFERS,
-                finish,
-                _frame(
-                    pop.ids("account", employer[ok]),
-                    pop.ids("account", acc_idx[ok]),
-                    amount,
-                    ts,
-                    memo="salary",
-                    recurring=True,
-                ),
-            )
+            kept += emit(TRANSFERS, _events(employer[ok], acc_idx[ok], amount, ts, memo=MEMOS.index("salary"), recurring=True))
 
     # --- rent, utilities, subscriptions: fixed merchant, fixed day, stable amount.
     def scheduled(category: str, accounts: np.ndarray, per_account: np.ndarray, jitter: float):
         """One recurring flow, on the day and at the hour its channel declares."""
+        nonlocal kept
         channel = PROCESS.channel(category)
         acc = np.repeat(accounts, per_account)
         if not len(acc):
@@ -619,20 +632,15 @@ def recurring_flows(
             hour = hours_of_day(rng, channel.timing.hour, int(ok.sum()))
             ts = stamps[ok] + (hour * 3_600).astype("timedelta64[s]")
             amount = base[ok] * rng.normal(1.0, jitter, size=ok.sum())
-            _keep(
-                frames,
-                PAYS,
-                finish,
-                _frame(pop.ids("account", acc[ok]), pop.ids("merchant", merchant[ok]), amount, ts, recurring=True),
-            )
+            kept += emit(PAYS, _events(acc[ok], merchant[ok], amount, ts, recurring=True))
 
     renters = checking_idx[rng.random(len(checking_idx)) < RENT_RATE * participation]
     scheduled("rent", renters, np.ones(len(renters), dtype=int), 0.0)
     utility_users = checking_idx[rng.random(len(checking_idx)) < UTILITY_RATE * participation]
     scheduled("utilities", utility_users, rng.integers(1, 3, size=len(utility_users)), 0.08)
-    subs_idx = np.flatnonzero(active & np.isin(pop.account_type, ["checking", "credit"]))
+    subs_idx = np.flatnonzero(active & pop.account_type.is_("checking", "credit"))
     scheduled("subscription", subs_idx, rng.poisson(SUBSCRIPTION_MEAN * participation, size=len(subs_idx)), 0.0)
-    return frames
+    return kept
 
 
 # ------------------------------------------------------------------ ad hoc
@@ -659,21 +667,20 @@ def adhoc_flows(
     merchants: MerchantIndex,
     contacts: Contacts,
     budget: int,
-    finish: Finish = None,
-) -> dict[str, list[pl.DataFrame]]:
+    emit: Emit,
+) -> None:
     """One-off card payments, transfers and wires, ``budget`` events across
     all accounts in proportion to their activity, produced a block of
     accounts at a time (see :data:`ADHOC_BLOCK_ROWS`)."""
-    frames: dict[str, list[pl.DataFrame]] = {PAYS: [], TRANSFERS: [], WIRES: []}
     if budget <= 0:
-        return frames
+        return
     weights = pop.account_weight
-    global_p = weights / weights.sum()
+    anyone = cumulative_weights(weights / weights.sum())
 
     # The declaration allocates: the budget over accounts by activity, then
     # each account's events over the channels by what kind of account it is.
     counts = actor_counts(rng, weights, budget)
-    mix = actor_mix_matrix(PROCESS.actor_mix, pop.account_type)
+    mix = actor_mix_matrix(PROCESS.actor_mix, pop.account_type.names)[pop.account_type.codes]
     pays, transfers, wires = split_by_mix(rng, counts, mix)
     del counts, mix
 
@@ -683,19 +690,11 @@ def adhoc_flows(
         if not len(src):
             continue
         merchant = merchants.choose_for_accounts(rng, src, None)
-        _keep(
-            frames,
-            PAYS,
-            finish,
-            _frame(
-                pop.ids("account", src),
-                pop.ids("merchant", merchant),
-                merchant_amounts(rng, pop, merchant, src),
-                sample_timestamps(rng, pop, len(src), PAYS),
-            ),
-        )
+        amount = merchant_amounts(rng, pop, merchant, src)
+        emit(PAYS, _events(src, merchant, amount, sample_timestamps(rng, pop, len(src), PAYS)))
 
     # TRANSFERS
+    memo_weights = cumulative_weights(np.array(TRANSFER_MEMO_WEIGHTS) / sum(TRANSFER_MEMO_WEIGHTS))
     for first, last in _account_blocks(transfers, PROCESS.block_events):
         src = np.repeat(np.arange(first, last), transfers[first:last])
         if not len(src):
@@ -704,81 +703,40 @@ def adhoc_flows(
         dst = np.empty(len(src), dtype=np.int64)
         dst[known] = contacts.sample(rng, src[known])
         strangers = np.flatnonzero(~known)
-        dst[strangers] = rng.choice(pop.n_accounts, size=len(strangers), p=global_p)
+        dst[strangers] = weighted_positions(rng, anyone, len(strangers))
         for _ in range(5):
             bad = np.flatnonzero(dst == src)
             if not len(bad):
                 break
             dst[bad] = rng.integers(0, pop.n_accounts, size=len(bad))
         amount = transfer_amounts(rng, len(src)) * pop.income_factor(src)
-        memo = rng.choice(TRANSFER_MEMOS, size=len(src), p=np.array(TRANSFER_MEMO_WEIGHTS) / sum(TRANSFER_MEMO_WEIGHTS))
-        _keep(
-            frames,
-            TRANSFERS,
-            finish,
-            _frame(
-                pop.ids("account", src),
-                pop.ids("account", dst),
-                amount,
-                sample_timestamps(rng, pop, len(src), TRANSFERS),
-                memo=memo,
-            ),
-        )
+        memo = weighted_positions(rng, memo_weights, len(src))
+        emit(TRANSFERS, _events(src, dst, amount, sample_timestamps(rng, pop, len(src), TRANSFERS), memo=memo))
 
     # WIRES
-    if len(pop.counterparty_ids):
+    if pop.size("counterparty"):
         for first, last in _account_blocks(wires, PROCESS.block_events):
             src = np.repeat(np.arange(first, last), wires[first:last])
             if not len(src):
                 continue
-            dst = rng.integers(0, len(pop.counterparty_ids), size=len(src))
+            dst = rng.integers(0, pop.size("counterparty"), size=len(src))
             amount = rng.lognormal(*WIRE_AMOUNT, size=len(src)) * pop.income_factor(src)
-            _keep(
-                frames,
-                WIRES,
-                finish,
-                _frame(
-                    pop.ids("account", src),
-                    pop.ids("counterparty", dst),
-                    amount,
-                    sample_timestamps(rng, pop, len(src), WIRES, hours=BUSINESS_HOURS + 0.02),
-                    memo="international transfer",
-                ),
-            )
-    return frames
+            stamps = sample_timestamps(rng, pop, len(src), WIRES, hours=BUSINESS_HOURS + 0.02)
+            emit(WIRES, _events(src, dst, amount, stamps, memo=MEMOS.index("international transfer")))
 
 
 def legitimate_transactions(
     rng: np.random.Generator,
     pop: Population,
     budget: int,
-    *,
-    contacts: Contacts | None = None,
-    merchants: MerchantIndex | None = None,
-    finish: Callable[[pl.DataFrame], pl.DataFrame] | None = None,
-    as_parts: bool = False,
-) -> tuple[dict[str, pl.DataFrame] | dict[str, list[pl.DataFrame]], Contacts, MerchantIndex]:
-    """All legitimate transactions, per channel, within ``budget`` events.
+    emit: Emit,
+    contacts: Contacts,
+    merchants: MerchantIndex,
+) -> None:
+    """Every legitimate transaction, within ``budget`` events, a block at a time.
 
-    ``contacts`` and ``merchants`` are built here unless the caller already
-    has them. ``finish`` is applied to every part as it is produced (the
-    fraud pack uses it to drop transactions of accounts a pattern stripped or
-    opened late), so a filter never needs a whole channel in memory twice.
-    The channel frames are concatenations of their parts without a copy;
-    with ``as_parts`` the lists of parts are returned instead, for a caller
-    that wants to add columns one part at a time before concatenating.
+    Each block goes to ``emit``, which files the events that stand (an account a pattern stripped
+    or opened late loses some) and returns how many, so nothing here holds a whole channel.
     """
-    merchants = merchants if merchants is not None else MerchantIndex(pop)
-    contacts = contacts if contacts is not None else build_contacts(rng, pop, pop.account_weight + 1e-9)
-    recurring = recurring_flows(rng, pop, merchants, recurring_participation(pop, budget), finish=finish)
-    n_recurring = sum(f.height for frames in recurring.values() for f in frames)
-    adhoc = adhoc_flows(rng, pop, merchants, contacts, budget - n_recurring, finish=finish)
-    if as_parts:
-        return {channel: recurring.pop(channel, []) + adhoc.pop(channel, []) for channel in CHANNELS}, contacts, merchants
-    out: dict[str, pl.DataFrame] = {}
-    for channel in CHANNELS:
-        parts = recurring.pop(channel, []) + adhoc.pop(channel, [])
-        out[channel] = (
-            pl.concat(parts, rechunk=False) if parts else _frame([], [], [], np.array([], dtype="datetime64[s]"))
-        )
-    return out, contacts, merchants
+    kept = recurring_flows(rng, pop, merchants, emit, recurring_participation(pop, budget))
+    adhoc_flows(rng, pop, merchants, contacts, budget - kept, emit)

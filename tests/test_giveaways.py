@@ -62,3 +62,15 @@ def test_a_device_is_first_seen_no_later_than_its_first_user(bank):
     uses = bank.tables.edges["USES"].group_by("target").agg(pl.col("first_seen").min().alias("first_use"))
     devices = bank.tables.nodes["Device"].join(uses, left_on="id", right_on="target")
     assert (devices["first_seen"] <= devices["first_use"]).all()
+
+
+def test_no_account_transacts_before_it_opens():
+    """A mule that was already in another pattern used to get an opening date after that one's
+    transactions. Rare, so many mules share a small bank here."""
+    run = fraud.generate(scale=0.002, seed=1, patterns={"mule_network": 60, "structuring": 60, "fan_in": 60})
+    opened = run.tables.nodes["Account"].select("id", "opened_at")
+    for channel, ends in {"PAYS": ["source"], "TRANSFERS": ["source", "target"], "WIRES": ["source"]}.items():
+        for end in ends:
+            frame = run.tables.edges[channel].join(opened, left_on=end, right_on="id")
+            early = frame.filter(pl.col("timestamp").dt.date() < pl.col("opened_at"))
+            assert early.height == 0, (channel, end)
