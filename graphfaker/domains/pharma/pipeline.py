@@ -14,6 +14,7 @@ mechanisms.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 import polars as pl
@@ -22,6 +23,7 @@ from graphfaker.backends.tables import ID, SOURCE, TARGET
 from graphfaker.domains.pharma.biology import DRIVER, MODIFIER, Biology
 from graphfaker.domains.pharma.config import PharmaConfig
 from graphfaker.domains.pharma.entities import AREA, DRUGGABILITY, PROMISCUITY
+from graphfaker.engine.events import cumulative_weights, weighted_distinct
 
 #: How a program's chance in phases 2 and 3 scales with what its target
 #: really has to do with the disease.
@@ -29,6 +31,8 @@ CAUSAL_LIFT = {DRIVER: 1.45, MODIFIER: 1.0, None: 0.3}
 PHASE1_PASS = 0.68
 #: Sites per trial by phase: Poisson mean on top of a minimum.
 SITES_BY_PHASE = {1: (1, 1.0), 2: (2, 5.0), 3: (5, 18.0)}
+#: Memory for the prepared off-target weights, which are kept per target gene.
+OFF_TARGET_CACHE_BYTES = 64_000_000
 SPONSOR_SIZE = {"large_pharma": 8.0, "biotech": 1.0, "academic": 0.5, "government": 0.4}
 TRIAL_STATUSES = ["recruiting", "completed", "terminated"]
 TRIAL_OUTCOMES = ["met_primary_endpoint", "failed_efficacy", "failed_safety"]
@@ -85,26 +89,34 @@ def build(
 
     # Targets: the series' primary target, plus off-targets in its class.
     by_class = {c: np.flatnonzero(pclass == c) for c in np.unique(pclass)}
+    largest = max(len(pool) for pool in by_class.values())
+
+    @lru_cache(maxsize=max(1, OFF_TARGET_CACHE_BYTES // (8 * largest)))
+    def off_targets(t: int) -> np.ndarray | None:
+        pool = by_class[pclass[t]]
+        ow = bio.study[pool] * (pool != t)
+        return cumulative_weights(ow / ow.sum()) if ow.sum() > 0 else None
+
     src, dst, pchembl, action, primary_flag = [], [], [], [], []
     for c in range(n_cpd):
         t = int(target_of[series[c]])
         cls = pclass[t]
+        actions = ACTIONS[cls]
         src.append(c)
         dst.append(t)
-        pchembl.append(float(np.clip(rng.normal(7.2, 0.9), 4.5, 11.0)))
-        action.append(str(rng.choice(ACTIONS[cls])))
+        pchembl.append(min(max(rng.normal(7.2, 0.9), 4.5), 11.0))
+        action.append(actions[rng.integers(len(actions))])
         primary_flag.append(True)
         pool = by_class[cls]
         k = min(int(rng.poisson(PROMISCUITY[cls])), len(pool) - 1)
-        if k > 0:
-            ow = bio.study[pool] * (pool != t)
-            if ow.sum() > 0:
-                for off in rng.choice(pool, size=k, replace=False, p=ow / ow.sum()).tolist():
-                    src.append(c)
-                    dst.append(int(off))
-                    pchembl.append(float(np.clip(rng.normal(5.4, 0.7), 4.0, 9.0)))
-                    action.append(str(rng.choice(ACTIONS[cls])))
-                    primary_flag.append(False)
+        if k > 0 and (cumulative := off_targets(t)) is not None:
+            picks = weighted_distinct(rng, cumulative, bio.study[pool] * (pool != t), k)
+            for off in pool[picks].tolist():
+                src.append(c)
+                dst.append(off)
+                pchembl.append(min(max(rng.normal(5.4, 0.7), 4.0), 9.0))
+                action.append(actions[rng.integers(len(actions))])
+                primary_flag.append(False)
     cpd_ids = compounds[ID].to_numpy()
     gene_ids = genes[ID].to_numpy()
     targets = (
@@ -133,6 +145,9 @@ def build(
     area_of_site = sites[AREA].to_numpy()
     site_rate = sites["enrollment_rate"].to_numpy()
     span = config.last_year - config.first_year
+    # A trial recruits three times as readily at a site of its own area.
+    site_weights = {a: site_rate * np.where(area_of_site == a, 3.0, 1.0) for a in np.unique(disease_area).tolist()}
+    site_cumulative = {a: cumulative_weights(w / w.sum()) for a, w in site_weights.items()}
 
     max_phase = np.zeros(n_cpd, dtype=np.int64)
     leads: dict[int, int] = {}
@@ -153,9 +168,12 @@ def build(
         for d in rng.choice(ds, size=k, replace=False, p=dw / dw.sum()).tolist():
             tested.add((lead, d))
             role = bio.truth.get((d, t), (None, None))[1]
-            base = area_params[int(disease_area[d])]["trial_success"]
+            area = int(disease_area[d])
+            base = area_params[area]["trial_success"]
             year = config.first_year + 8 + int(rng.integers(0, max(1, span - 8)))
             for phase in (1, 2, 3):
+                # The graph was assembled in last_year, so no trial in it starts later.
+                year = min(year, config.last_year)
                 duration = {1: 1, 2: 2, 3: 3}[phase]
                 ongoing = year + duration > config.last_year
                 p = PHASE1_PASS if phase == 1 else float(np.clip(base * CAUSAL_LIFT[role], 0.03, 0.95))
@@ -163,8 +181,7 @@ def build(
                 trial = len(trial_rows)
                 lo, lam = SITES_BY_PHASE[phase]
                 n_sites = min(sites.height, lo + int(rng.poisson(lam)))
-                sw_ = site_rate * np.where(area_of_site == disease_area[d], 3.0, 1.0)
-                chosen = rng.choice(sites.height, size=n_sites, replace=False, p=sw_ / sw_.sum())
+                chosen = weighted_distinct(rng, site_cumulative[area], site_weights[area], n_sites)
                 months = float(rng.uniform(6, 24)) * duration
                 enrolled = int(np.rint(site_rate[chosen].sum() * months * rng.uniform(0.6, 1.1)))
                 trial_rows.append(

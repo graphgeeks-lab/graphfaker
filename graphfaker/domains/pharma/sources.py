@@ -683,18 +683,18 @@ def generate_sources(
             pl.Series(TARGET, [fn(a, b) for a, b in zip(f[SOURCE].to_list(), f[TARGET].to_list(), strict=True)])
         ), "trial_registry")  # fmt: skip
 
-    # Assemble. Reference data passes through as single nodes; record ids are renumbered so
-    # neither an id nor a row position says which entity a record is.
+    # Assemble. Reference data passes through as single nodes; record ids are renumbered, and
+    # edge rows shuffled, so neither an id nor a row position says which entity a record is.
     relabel = rec.shuffle(key_rng)
     nodes = {label: pl.DataFrame(rec.rows[label], infer_schema_length=None) for label in RESOLVABLE}
     for label in ("Pathway", "ProteinClass", "TherapeuticArea", "Trial", "Publication"):
         nodes[label] = t[label].with_columns(pl.lit("reference").alias(ASSERTED_BY))
-    graph_edges = {
-        rel: pl.concat(parts, how="diagonal_relaxed").with_columns(
+    graph_edges = {}
+    for rel, parts in out_edges.items():
+        edges = pl.concat(parts, how="diagonal_relaxed").with_columns(
             pl.col(SOURCE).replace(relabel), pl.col(TARGET).replace(relabel)
         )
-        for rel, parts in out_edges.items()
-    }
+        graph_edges[rel] = edges[key_rng.permutation(edges.height)]
     graph = GraphTables(nodes=nodes, edges=graph_edges)
 
     resolvable_edges = ("ASSOCIATED_WITH", "TARGETS", "DEVELOPS", "TREATS", "TESTS", "STUDIES",

@@ -8,6 +8,8 @@ alike:
 * ``name``: what you type on the command line.
 * ``options``: a pydantic model listing the knobs and their defaults.
 * ``generate(seed, workers, **options)``: returns a :class:`GraphRun`.
+* ``generate_to`` (optional): the same graph written to a directory as it is
+  made, for a pack that can make more than fits in memory.
 * ``schema`` (optional): for domains that are just a :class:`GraphSchema`
   preset, the function that builds it.
 * ``process`` (optional): a :class:`~graphfaker.schema.process.ProcessSpec`
@@ -30,11 +32,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import Any, Literal, get_args, get_origin
 
 from pydantic import BaseModel
 
-from graphfaker.engine.run import GraphRun
+from graphfaker.engine.run import GraphRun, Manifest
 from graphfaker.logger import logger
 from graphfaker.schema.graph import GraphSchema
 from graphfaker.schema.ontology import Conformance, Ontology
@@ -50,6 +53,9 @@ class Domain:
     summary: str
     generate: Callable[..., GraphRun]
     options: type[BaseModel] | None = None
+    #: ``generate_to(directory, seed=, workers=, force=, **options)``, which
+    #: is what ``graphfaker generate <name> --low-memory`` runs.
+    generate_to: Callable[..., Manifest] | None = None
     schema: Callable[..., GraphSchema] | None = None
     #: Shown at the top of ``graphfaker schema <name>``: what the schema does
     #: and does not cover, for a domain whose edges come from code.
@@ -82,6 +88,16 @@ class Domain:
         if self.options is not None:
             options = self.options(**options).model_dump()
         return self.generate(seed=seed, workers=workers, **options)
+
+    def run_to(
+        self, directory: str | Path, seed: int | None = None, workers: int = 1, force: bool = False, **options: Any
+    ) -> Manifest:
+        """Like :meth:`run`, but written to ``directory`` as it is made."""
+        if self.generate_to is None:
+            raise ValueError(f"domain {self.name!r} cannot be generated straight to disk")
+        if self.options is not None:
+            options = self.options(**options).model_dump()
+        return self.generate_to(directory, seed=seed, workers=workers, force=force, **options)
 
     def describe_options(self) -> list[tuple[str, str, Any]]:
         """``(name, type, default)`` for each option, for ``--help`` and docs."""

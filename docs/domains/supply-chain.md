@@ -65,7 +65,9 @@ share their coordinates and their Placekey `where`, because they are the same do
 | `INTERCOMPANY` | supplier to supplier: movements inside a group, in both directions |
 | `DELIVERS` | warehouse to customer: the outbound half of the network |
 
-Every event carries `event_id`, `timestamp`, `amount`, `quantity`, a `reference` to the event it follows, and whether it was `scheduled`. **No node or edge attribute says whether anything is part of a pattern.** That lives in `run.truth`, which `--blind` leaves out.
+Every event carries `event_id`, `timestamp`, `amount`, `quantity`, a `reference`, and whether it was `scheduled`. **No node or edge attribute says whether anything is part of a pattern.** That lives in `run.truth`, which `--blind` leaves out.
+
+An order's `reference` is the product, a shipment's the `event_id` of its order, and an invoice's the `event_id` of the shipment it bills. An invoice with no shipment quotes its order or nothing.
 
 ## Addresses are not identifiers
 
@@ -120,11 +122,13 @@ That last one exists because of a bug we found with the hardness report: when ev
 
 | play | low | medium | high |
 |---|---|---|---|
-| `phantom_supplier` | 1.000 | 0.948 | 0.937 |
-| `split_orders` | 0.935 | 0.945 | 0.941 |
-| `counterfeit_injection` | 0.782 | 0.718 | 0.698 |
-| `invoice_kiting` | 0.694 | 0.682 | 0.680 |
-| **mean** | **0.853** | **0.823** | **0.814** |
+| `phantom_supplier` | 1.000 | 0.947 | 0.938 |
+| `split_orders` | 0.941 | 0.942 | 0.933 |
+| `counterfeit_injection` | 0.787 | 0.817 | 0.804 |
+| `invoice_kiting` | 0.678 | 0.704 | 0.694 |
+| **mean** | **0.851** | **0.853** | **0.842** |
+
+The dial moves this report less than it moves the data. Most plays recruit suppliers with a contract, and the report compares them with every supplier that trades, so what it scores first is having a contract at all.
 
 At `low` a phantom supplier bills round amounts from an account opened last week, a split-order scheme sits at 99% of the approval limit, and a ring's extra movements are added on top of its members' ordinary trading so their volume stands out. At `high` the amounts are drawn from the legitimate distribution for that supplier's own product, the scheme sits at 70% of the limit, and the ordinary trading is displaced while the pattern runs so the totals say nothing. What is left is the shape: invoices with no goods behind them, a circle that closes, a lane priced under cost.
 
@@ -134,7 +138,9 @@ At `low` a phantom supplier bills round amounts from an account opened last week
 
 The fraud pack strips a mule account's ordinary activity, because an account that only ever forwards money is a real thing and a loud one. Borrowing that here was wrong, and the measurement said so: a supplier stripped of its business is not hiding, it is a differently odd thing, and it made `low` hardness *harder* than `high` for both structural plays.
 
-A supplier is a company with a business. So `activity_camouflage` now controls displacement: a member's ordinary traffic is thinned while its pattern runs, by up to 90% at `high` and not at all at `low`, because a company running a scheme is doing that instead of part of its ordinary work rather than on top of all of it. Only a shell opened to receive invoices has no business at all.
+A supplier is a company with a business. So `activity_camouflage` now controls displacement: while its pattern runs, a member loses as much ordinary traffic as the pattern adds at `high` (at most 90% of it) and none at `low`, because a company running a scheme is doing that instead of part of its ordinary work rather than on top of all of it. An order goes together with its shipment and its invoice. Only a shell opened to receive invoices has no business at all.
+
+Until 1.8 it took 90% of a member's shipments and invoices and none of its orders. Shipments per order, which the report does not score, then separated members from other contracted suppliers with an AUC above 0.99 at `high`. It is now about 0.5.
 
 The report also scores each twin against the play it imitates. Lower is better: a decoy separable by one feature is decoration, not a hard negative.
 
@@ -151,9 +157,9 @@ The first rule anyone writes is a threshold count: suppliers with four or more o
 | `phantom_supplier` recall | 0.333 |
 | `invoice_kiting` recall | 0.000 |
 | `counterfeit_injection` recall | 0.000 |
-| legitimate suppliers flagged | 33.3% |
+| legitimate suppliers flagged | 43.8% |
 
-It finds every scheme it was written for, misses the two structural plays completely, and accuses a third of the suppliers running perfectly ordinary blanket agreements. The last row is the deployment cost, and it is why `evaluate` reports it separately from precision.
+It finds every scheme it was written for, misses the two structural plays completely, and accuses nearly half of the suppliers running perfectly ordinary blanket agreements. The last row is the deployment cost, and it is why `evaluate` reports it separately from precision.
 
 ```python
 from graphfaker.domains.supply_chain import evaluate
@@ -177,6 +183,16 @@ print(result.summary())
 | `patterns` | derived from scale | override patterns per play |
 
 The floors matter at small scales: a network always has at least three plants, four warehouses and two of every play, because a supply chain with one plant is not one.
+
+For a network that does not fit in memory, `--low-memory` writes the same files straight to disk: the full size, `--scale 10`, is 474 million edges in about 4 GB of memory. See [Scaling](../scaling.md).
+
+## Known giveaways
+
+Some things only planted events do. Leave them out of a detector's features, or report them as what they are:
+
+- The last hop that closes a ring runs between two suppliers with no `SUBCONTRACTS` relationship. Ordinary movements never do.
+- Shipments in `counterfeit_injection` and its twin have no order, and their `reference` is a product.
+- Only a phantom supplier is onboarded during the period. This one is deliberate, and only at `low` and `medium`.
 
 ## The notebook
 

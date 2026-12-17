@@ -18,11 +18,13 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 import numpy as np
+import polars as pl
 
 DAY_US = 86_400_000_000
 
-#: One event. ``source`` and ``target`` are row positions in their node tables, ``stamp`` is
-#: microseconds since 1970 and ``memo`` is a position in the pack's list of memos.
+#: One transaction. ``source`` and ``target`` are row positions in their node tables, ``stamp`` is
+#: microseconds since 1970 and ``memo`` is a position in the pack's list of memos. A pack whose
+#: events hold something else gives the store its own record, which must have a ``stamp``.
 EVENT = np.dtype(
     [("stamp", "<i8"), ("amount", "<f8"), ("source", "<i4"), ("target", "<i4"), ("memo", "u1"), ("recurring", "?")]
 )
@@ -30,6 +32,10 @@ EVENT = np.dtype(
 #: Threads for work that releases the interpreter lock (searching, sorting, writing). It never
 #: changes a result: random numbers are always drawn in one thread, in one order.
 THREADS = max(1, min(8, os.cpu_count() or 1))
+
+#: Events written out as text at once. It bounds how many days are in flight, and with them the
+#: memory: a row is about 200 bytes while it is being sorted and written out.
+ROWS_IN_FLIGHT = 16_000_000
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -42,15 +48,16 @@ class EventStore:
     broken the same way wherever the store lives.
     """
 
-    def __init__(self, start: np.datetime64, days: int, directory: Path | None = None):
+    def __init__(self, start: np.datetime64, days: int, directory: Path | None = None, dtype: np.dtype = EVENT):
         self.start = int(start.astype("datetime64[us]").astype(np.int64))
         self.days = days
         self.directory = directory
+        self.dtype = dtype
         self._parts: dict[str, list[tuple[np.ndarray | Path, np.ndarray]]] = {}
 
     def day_of(self, events: np.ndarray) -> np.ndarray:
         """Which day of the period each event (or bare stamp) is filed under."""
-        stamps = events["stamp"] if events.dtype == EVENT else events
+        stamps = events["stamp"] if events.dtype == self.dtype else events
         return np.clip((stamps - self.start) // DAY_US, 0, self.days - 1).astype(np.int32)
 
     def add(self, channel: str, events: np.ndarray) -> None:
@@ -58,7 +65,8 @@ class EventStore:
             return
         day = self.day_of(events)
         bounds = np.concatenate([[0], np.cumsum(np.bincount(day, minlength=self.days))])
-        events = events[np.argsort(day, kind="stable")]
+        # Sixteen-bit integers are sorted by radix, about ten times faster.
+        events = events[np.argsort(day.astype(np.uint16) if self.days <= 1 << 16 else day, kind="stable")]
         parts = self._parts.setdefault(channel, [])
         if self.directory is None:
             parts.append((events, bounds))
@@ -79,10 +87,26 @@ class EventStore:
             if first == last:
                 continue
             if isinstance(part, Path):
-                found.append(np.fromfile(part, dtype=EVENT, count=last - first, offset=first * EVENT.itemsize))
+                found.append(np.fromfile(part, dtype=self.dtype, count=last - first, offset=first * self.dtype.itemsize))
             else:
                 found.append(part[first:last])
-        return np.concatenate(found) if found else np.empty(0, dtype=EVENT)
+        return np.concatenate(found) if found else np.empty(0, dtype=self.dtype)
+
+    def in_time_order(self, day: int, channels: Iterable[str]) -> Iterator[tuple[str, np.ndarray, np.ndarray, np.ndarray]]:
+        """Each channel's events on ``day`` in time order, as ``(channel, events, rows, at)``.
+
+        ``rows`` is where each event was in :meth:`day`, and ``at`` its place in time among the
+        day's events in every channel. Ties keep channel order, then the order they were added in.
+        """
+        blocks = {channel: self.day(channel, day) for channel in channels}
+        order = np.argsort(np.concatenate([block["stamp"] for block in blocks.values()]), kind="stable")
+        first = 0
+        for channel, block in blocks.items():
+            if len(block):
+                at = np.flatnonzero((order >= first) & (order < first + len(block)))
+                rows = order[at] - first
+                first += len(block)
+                yield channel, block[rows], rows, at
 
 
 def weighted_positions(rng: np.random.Generator, cumulative: np.ndarray, size: int) -> np.ndarray:
@@ -110,6 +134,35 @@ def cumulative_weights(p: np.ndarray) -> np.ndarray:
     cumulative = np.cumsum(p, dtype=np.float64)
     cumulative /= cumulative[-1]
     return cumulative
+
+
+def weighted_distinct(rng: np.random.Generator, cumulative: np.ndarray, p: np.ndarray, size: int) -> np.ndarray:
+    """``rng.choice(len(p), size=size, replace=False, p=p)`` for prepared :func:`cumulative_weights`.
+
+    The same numbers in the same order. ``choice`` checks and sums every weight on every call, which
+    is nearly all of its time when a few are picked from thousands; the weights are only touched here
+    when a pick repeats. ``p`` need not add up to one, but must have ``size`` values above zero.
+    """
+    found = np.empty(0, dtype=np.int64)
+    while True:
+        new = cumulative.searchsorted(rng.random(size - len(found)), side="right")
+        _, first = np.unique(new, return_index=True)
+        found = np.concatenate([found, new[np.sort(first)]])
+        if len(found) == size:
+            return found
+        left = p / p.sum()
+        left[found] = 0
+        cumulative = cumulative_weights(left)
+
+
+def joined(frames: list[pl.DataFrame]) -> pl.DataFrame:
+    """The frames as one, a column at a time, so the second copy in memory is one column.
+    ``frames`` is emptied."""
+    columns = pl.concat(frames, rechunk=False).get_columns()
+    frames.clear()
+    for i in range(len(columns)):
+        columns[i] = columns[i].rechunk()
+    return pl.DataFrame(columns)
 
 
 def in_order(work: Callable[[T], R], items: Iterable[T], threads: int = THREADS) -> Iterator[R]:

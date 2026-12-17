@@ -87,8 +87,11 @@ def timestamps(
         seconds = days * 86_400 + hour * 3_600 + rng.integers(0, 3_600, size=size)
         return start + seconds.astype("timedelta64[s]")
     window = timing.hour
-    seconds = (window.start_hour * 3600 + rng.integers(0, window.hours * 3600, size=size)).astype(np.int64)
-    return start + (days.astype(np.int64) * 86_400 + seconds).astype("timedelta64[s]")
+    seconds = days.astype(np.int64, copy=False)  # in place from here: a channel can be tens of millions
+    seconds *= 86_400
+    seconds += window.start_hour * 3600
+    seconds += rng.integers(0, window.hours * 3600, size=size)
+    return start + seconds.view("timedelta64[s]")
 
 
 def hours_of_day(rng: np.random.Generator, hour: HourModel, size: int) -> np.ndarray:

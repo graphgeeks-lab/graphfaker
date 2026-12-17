@@ -234,3 +234,70 @@ def test_registered_and_runs_from_the_registry():
     assert run.manifest.extra["pharma"]["hardness"] == "low"
     with pytest.raises(ValueError):
         domain.run(scale=0.01, last_year=1990)
+
+
+# ------------------------------------------------------------------ giveaways and dates
+
+
+def _co_mentions(run, rows):
+    """The pairs read straight off the mention tables by row number, as someone looking for an
+    ordering would."""
+    genes, diseases = run.tables.edges["MENTIONS_GENE"], run.tables.edges["MENTIONS_DISEASE"]
+    n = min(genes.height, diseases.height)
+    same = genes[SOURCE][:n] == diseases[SOURCE][:n]
+    frame = pl.DataFrame({SOURCE: genes[TARGET][:n], TARGET: diseases[TARGET][:n], "same": same})
+    return frame[rows].filter("same").select([SOURCE, TARGET])
+
+
+def test_the_order_of_mentions_does_not_give_hidden_links_away(run):
+    """Papers behind hidden links used to sit in one block of both tables, right after as many rows
+    as the observed links' ``evidence_count`` adds up to, so a quarter of the answers could be read
+    off without looking at anything else."""
+    start = int(run.tables.edges["ASSOCIATED_WITH"]["evidence_count"].sum())
+    hidden = run.truth["links"].filter((pl.col("relation") == "ASSOCIATED_WITH") & pl.col("label"))
+    found = _co_mentions(run, slice(start, start + 200)).join(hidden, on=[SOURCE, TARGET], how="semi")
+    assert found.height < 10
+    for name in ("MENTIONS_GENE", "MENTIONS_DISEASE"):
+        number = run.tables.edges[name][SOURCE].str.slice(4).cast(pl.Int64)
+        assert number.is_sorted(), name
+
+
+@pytest.mark.parametrize("years", [{}, {"first_year": 2010, "last_year": 2020}, {"first_year": 2022, "last_year": 2024}])
+def test_nothing_happens_after_the_graph_was_assembled(years):
+    run = generate(scale=0.1, seed=1, clinical_rate=1.0, **years)
+    last = run.manifest.extra["pharma"]["last_year"]
+    trials = run.tables.nodes["Trial"]
+    assert trials.height > 0
+    assert trials["start_year"].max() <= last
+    assert run.tables.nodes["Publication"]["year"].max() <= last
+    assert all(year <= last for year in run.tables.edges["TREATS"]["approved"].to_list())
+
+
+def test_each_candidate_link_is_asked_once():
+    links = generate(scale=0.1, seed=1, clinical_rate=1.0).truth["links"]
+    assert not links.select(["relation", SOURCE, TARGET]).is_duplicated().any()
+
+
+# ------------------------------------------------------------------ growing the evidence
+
+
+def test_growing_the_evidence_leaves_the_biology_alone(monkeypatch):
+    """Above 1.0, ``grow="evidence"`` adds papers, compounds and trials to the same genes,
+    diseases and truth."""
+    from graphfaker.domains.pharma import config as sizes
+
+    for name in ("GENES", "PATHWAYS", "DISEASES", "COMPOUNDS", "SITES", "SPONSORS"):  # a small "full size"
+        monkeypatch.setattr(sizes, f"BASE_{name}", getattr(sizes, f"BASE_{name}") // 50)
+    one = generate(scale=1.0, seed=4)
+    grown = generate(scale=4.0, seed=4, grow="evidence")
+    for label in ("Gene", "Pathway", "Disease"):
+        assert grown.tables.nodes[label].equals(one.tables.nodes[label]), label
+    assert grown.truth["mechanisms"].equals(one.truth["mechanisms"])
+    for label in ("Compound", "Publication", "Trial", "Site", "Sponsor"):
+        assert 3.0 < grown.tables.nodes[label].height / one.tables.nodes[label].height < 5.0, label
+    hidden = [r.truth["links"].filter(pl.col("kind").str.starts_with("hidden")) for r in (one, grown)]
+    assert hidden[0].equals(hidden[1])
+
+
+def test_growing_the_evidence_changes_nothing_up_to_full_size(run):
+    assert fingerprint(generate(scale=0.02, hardness="medium", seed=11, grow="evidence")) == fingerprint(run)

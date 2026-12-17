@@ -25,7 +25,7 @@ limit a split order dares to sit.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from itertools import count
+from itertools import count, islice
 
 import numpy as np
 import polars as pl
@@ -39,6 +39,7 @@ from graphfaker.domains.supply_chain.process import (
     ROUND_PRICING_RATE,
     ROUND_PRICING_STEP,
     SHIPS,
+    TIMING,
     Contracts,
     Population,
 )
@@ -49,6 +50,11 @@ from graphfaker.engine.injection import (
     stripped_members,
 )
 from graphfaker.engine.injection import Pattern as BasePattern
+
+#: What a planted event is called until every event is numbered.
+PLANTED_ID = "evt_p"
+#: Channels somebody enters at a desk, which ordinary traffic only does in working hours.
+OFFICE_HOURS = (ORDERS, INTERCOMPANY)
 
 
 @dataclass
@@ -106,9 +112,6 @@ class SupplyChainContext(InjectionContext):
         self.profile: HardnessProfile = config.profile
         self.rows: dict[str, list[tuple]] = {ORDERS: [], SHIPS: [], INVOICES: [], INTERCOMPANY: []}
         self.fresh_suppliers: dict[int, np.datetime64] = {}
-        self.by_tier = {
-            tier: np.flatnonzero(pop.supplier_tier == tier) for tier in (1, 2, 3)
-        }
         # Who can plausibly be used for what. A supplier with no contract
         # cannot invoice a plant without the invoice itself being the
         # anomaly, and a supplier with no group around it cannot move stock
@@ -128,6 +131,15 @@ class SupplyChainContext(InjectionContext):
         #: Who already trades with whom, so a circle can be drawn through
         #: existing relationships rather than invented ones.
         self.neighbours: dict[int, list[int]] = neighbours or {}
+        # The pools every pattern draws from, built once: there are more patterns and more
+        # suppliers in a larger network, so a pool per pattern costs the square of the scale.
+        self.starts = list(self.neighbours)
+        self.fronts = self._of_tier(1, self.contracted)
+        self.deep = self._of_tier(3, self.networked)
+        regions = len(np.unique(pop.supplier_region))
+        self.by_region = [
+            np.intersect1d(np.flatnonzero(pop.supplier_region == region), self.contracted) for region in range(regions)
+        ]
         self.ids = count(0)
 
     # ---------------------------------------------------------------- picks
@@ -143,7 +155,9 @@ class SupplyChainContext(InjectionContext):
         while len(chosen) < k and attempts < k * 40:
             attempts += 1
             if self.allow_overlap and self.used and self.rng.random() < self.profile.overlap:
-                candidate = int(self.rng.choice(list(self.used)))
+                candidate = self._used_before(pool)
+                if candidate is None:
+                    continue
             else:
                 candidate = int(pool[self.rng.integers(len(pool))])
                 if not self.allow_overlap and candidate in self.used:
@@ -153,12 +167,25 @@ class SupplyChainContext(InjectionContext):
         self.claim(members)
         return members
 
-    def tier(self, level: int, k: int, within: np.ndarray | None = None) -> np.ndarray:
-        pool = self.by_tier.get(level, np.empty(0, dtype=np.int64))
-        if within is not None and len(within):
-            narrowed = np.intersect1d(pool, within)
-            pool = narrowed if len(narrowed) else pool
-        return self.pick(k, pool if len(pool) else None)
+    def _used_before(self, pool: np.ndarray) -> int | None:
+        """A supplier of ``pool`` that is in a pattern already, or ``None`` if none turns up.
+
+        Only from the pool: a shell borrowed from a ring may sell to no plant at all, and orders
+        with no contract behind them are planted ones every time. Pools are sorted.
+        """
+        for _ in range(20):
+            candidate = next(islice(self.used, int(self.rng.integers(len(self.used))), None))
+            at = int(pool.searchsorted(candidate))
+            if at < len(pool) and pool[at] == candidate:
+                return candidate
+        return None
+
+    def _of_tier(self, level: int, within: np.ndarray) -> np.ndarray | None:
+        """Suppliers of a tier, from ``within`` where it has any; ``None`` if the tier is empty."""
+        pool = np.flatnonzero(self.pop.supplier_tier == level)
+        narrowed = np.intersect1d(pool, within)
+        pool = narrowed if len(narrowed) else pool
+        return pool if len(pool) else None
 
     def trading(self, k: int) -> np.ndarray:
         """``k`` suppliers that already sell to a plant, so that the events a
@@ -193,8 +220,7 @@ class SupplyChainContext(InjectionContext):
         """
         if not self.neighbours:
             return self.in_group(k)
-        starts = list(self.neighbours)
-        start = int(starts[self.rng.integers(len(starts))])
+        start = int(self.starts[self.rng.integers(len(self.starts))])
         walk = [start]
         attempts = 0
         while len(walk) < k and attempts < k * 20:
@@ -360,11 +386,22 @@ class SupplyChainContext(InjectionContext):
         reference: str = "",
         scheduled: bool = False,
     ) -> str:
-        event_id = f"evt_p{next(self.ids)}"
-        # A play places its events from its own window, and a lead time
-        # counted backwards can fall outside the period. Clamp rather than
-        # drop: the event happened, it is the date that is out of range.
-        stamp = min(max(stamp, self.period_start), self.period_end)
+        """Record one event and return what to call it, or ``""`` if it is outside the period.
+
+        A play places its events from its own window, so an order can fall
+        before the period and a shipment after it. Those are not in the data,
+        as an ordinary shipment past the end is not. Moving them to the edge
+        put them all on one second that ordinary events never share.
+        """
+        if channel in OFFICE_HOURS:
+            # The same day at the hour a buyer would have been there. Ordinary
+            # orders and movements never happen at night.
+            day = stamp.astype("datetime64[D]")
+            second = int((stamp - day.astype("datetime64[s]")).astype(np.int64))
+            stamp = day + np.timedelta64(TIMING.hour.start_hour * 3600 + second * TIMING.hour.hours // 24, "s")
+        if not self.period_start <= stamp <= self.period_end:
+            return ""
+        event_id = f"{PLANTED_ID}{next(self.ids)}"
         self.rows[channel].append(
             (source, target, event_id, stamp, round(float(amount), 2), int(quantity), reference, scheduled, pattern.pattern_id)
         )
@@ -528,7 +565,7 @@ def counterfeit_injection(ctx: SupplyChainContext, pattern: Pattern) -> None:
     what the data shows is a lane priced below what the part costs, for a
     while, and then back to normal.
     """
-    front = ctx.tier(1, 1, ctx.contracted)
+    front = ctx.pick(1, ctx.fronts)
     if not len(front):
         return
     front_index = int(front[0])
@@ -537,7 +574,7 @@ def counterfeit_injection(ctx: SupplyChainContext, pattern: Pattern) -> None:
     # new edge to the graph, so it cannot be found by counting partners.
     deep = ctx.supplier_behind(front_index)
     if deep is None:
-        picked = ctx.tier(3, 1, ctx.networked)
+        picked = ctx.pick(1, ctx.deep)
         if not len(picked):
             return
         deep = int(picked[0])
@@ -578,19 +615,19 @@ def disruption_cascade(ctx: SupplyChainContext, pattern: Pattern) -> None:
     phantom supplier's and the cause is weather, so this is labelled
     innocent and counted as a false positive when a detector flags it.
     """
-    region = int(ctx.rng.integers(0, max(1, len(set(ctx.pop.supplier_region.tolist())))))
-    in_region = np.intersect1d(np.flatnonzero(ctx.pop.supplier_region == region), ctx.contracted)
+    region = int(ctx.rng.integers(0, len(ctx.by_region)))
+    in_region = ctx.by_region[region]
     members = ctx.pick(max(2, ctx.size(5, 3)), in_region if len(in_region) else ctx.contracted)
     if not len(members):
         return
-    plant = ctx.a_plant(int(members[0]))
-    product = ctx.a_product(int(members[0]))
     pattern.extra["region"] = region
     for member in members:
         pattern.roles[int(member)] = "stranded"
 
     start, span = ctx.window(pattern.name)
     for member in members:
+        # Each is short with the plant it supplies, not all with one plant.
+        plant, product = ctx.a_plant(int(member)), ctx.a_product(int(member))
         for stamp in ctx.stamps(start, span, max(1, ctx.size(3, 2))):
             quantity = ctx.quantity()
             amount = ctx.amount(product, quantity)
@@ -644,7 +681,7 @@ def blanket_calloffs(ctx: SupplyChainContext, pattern: Pattern) -> None:
         return
     index = int(supplier[0])
     plant = ctx.a_plant(index)
-    product = ctx.a_product()
+    product = ctx.a_product(index)
     pattern.roles[index] = "supplier"
     pattern.extra["plant"] = plant
 
@@ -679,7 +716,7 @@ def quality_incident(ctx: SupplyChainContext, pattern: Pattern) -> None:
     rework, and the lane runs under its normal unit price for a while. That
     is the counterfeit signature exactly, arrived at honestly.
     """
-    front = ctx.tier(1, 1, ctx.contracted)
+    front = ctx.pick(1, ctx.fronts)
     if not len(front):
         return
     index = int(front[0])

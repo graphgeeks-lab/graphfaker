@@ -343,14 +343,14 @@ def _repurposing_links(
                 rows.append((c, int(rng.choice(hard)), False, "hard_negative"))
     if not rows:
         return pl.DataFrame(schema=LINK_SCHEMA)
-    unique = list(dict.fromkeys(rows))
+    # One row per pair: the random and the hard negative can be the same disease.
     return pl.DataFrame(
         {
-            "relation": ["TREATS"] * len(unique),
-            "source": [str(cpd_ids[c]) for c, _, _, _ in unique],
-            "target": [str(disease_ids[d]) for _, d, _, _ in unique],
-            "label": [r[2] for r in unique],
-            "kind": [r[3] for r in unique],
+            "relation": ["TREATS"] * len(rows),
+            "source": [str(cpd_ids[c]) for c, _, _, _ in rows],
+            "target": [str(disease_ids[d]) for _, d, _, _ in rows],
+            "label": [r[2] for r in rows],
+            "kind": [r[3] for r in rows],
         },
         schema=LINK_SCHEMA,
-    )
+    ).unique(subset=["source", "target"], keep="first", maintain_order=True)
