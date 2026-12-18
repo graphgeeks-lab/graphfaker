@@ -109,7 +109,9 @@ class _Source:
 
     def __call__(self, frame: pl.DataFrame, *parts: str) -> tuple[str, dict[str, Any]]:
         if self.root is not None:
-            return f"read_parquet({_literal((self.root / Path(*parts)).resolve().as_posix())})", {}
+            path = (self.root / Path(*parts)).resolve()
+            # A big table is a folder of parts (``PAYS.parquet/part-00000.parquet``).
+            return f"read_parquet({_literal(path.as_posix() + ('/*.parquet' if path.is_dir() else ''))})", {}
         return SOURCE_VIEW, {SOURCE_VIEW: frame.to_arrow()}
 
 

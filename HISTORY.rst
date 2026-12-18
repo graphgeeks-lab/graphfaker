@@ -2,6 +2,32 @@
 History
 =======
 
+1.9.0 (unreleased)
+------------------
+
+**Fraud accounts no longer go quiet in a busy bank, except at ``low``.** A pattern account that is not
+camouflaged lost all its ordinary business. At 100 transactions an account that made it the quietest kind of
+account, and transaction count alone found fraud at ``medium`` with an AUC of 0.67. At ``medium`` and ``high``
+its patterns now take the place of only as much business as they add, and the count scores 0.52. ``low``
+keeps silent mules on purpose (``HardnessProfile.silent_mules``): it is meant to be easy, and without them
+a busy ``low`` bank was no easier than ``medium``. **Changed:** a ``medium`` or ``high`` bank from a given seed
+differs from 1.8.0's in the ordinary transactions of those accounts; ``low`` banks are the same.
+
+**Three new settings, all off by default, so nothing else changes:**
+
+* ``count_signal`` puts fraud in how often accounts transact and with how many partners, as in AMLworld.
+* ``drift`` makes fraud change over the period: new typologies late, amounts that look more ordinary.
+* ``rates="published"`` draws the bank with rates from published payment statistics: about ten times
+  busier, far fewer wires, daytime hours and more credit cards. ``fraud.rates`` lists both sets.
+
+The busy-day slicing used for a 10-billion-transaction bank is in too; it changes no bank.
+
+**Big banks write each channel as a folder of parts.** Above 200 million transactions, ``--low-memory`` writes
+``edges/PAYS.parquet/part-00000.parquet`` and on, a run of days each, several at once. Read in name order they
+are the one file, row for row, and Polars, pyarrow, DuckDB and Spark read the folder by its name; the DuckDB
+and LadybugDB loaders point at the parts. Smaller banks are written as before. On 8 vCPUs, writing 982 million
+transactions took 103 s instead of 171, with the same rows.
+
 1.8.0 (2026-12-17)
 ------------------
 

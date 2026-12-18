@@ -28,10 +28,9 @@ from typing import Any
 import numpy as np
 import polars as pl
 
-from graphfaker.domains.fraud.config import CATALOG, FraudConfig, HardnessProfile
+from graphfaker.domains.fraud.config import CATALOG, LATE_TYPOLOGIES, FraudConfig, HardnessProfile
 from graphfaker.domains.fraud.process import (
     BUSINESS_HOURS,
-    HOUR_PROFILE,
     PAYS,
     TRANSFER_MEMO_WEIGHTS,
     TRANSFER_MEMOS,
@@ -139,6 +138,8 @@ class TypologyContext(InjectionContext):
         seed_seq = getattr(rng.bit_generator, "seed_seq", None) or rng.bit_generator._seed_seq
         self.memo_rng = np.random.default_rng(seed_seq.spawn(1)[0])
         self._memo_p = np.array(TRANSFER_MEMO_WEIGHTS) / sum(TRANSFER_MEMO_WEIGHTS)
+        #: Where in the period (0 to 1) the pattern being drawn starts; see :attr:`blend`.
+        self.progress = 0.5
         self.shared_devices: list[tuple[int, int]] = []
         self.customer_overrides: dict[int, dict[str, Any]] = {}
         self.fresh_accounts: dict[int, np.datetime64] = {}
@@ -222,9 +223,24 @@ class TypologyContext(InjectionContext):
 
     def window(self, typology: str) -> tuple[np.datetime64, int]:
         span = self.span_seconds(typology)
-        latest = self.pop.period_days * 86_400 - span
-        offset = int(self.rng.integers(0, max(1, latest)))
+        period = self.pop.period_days * 86_400
+        earliest = 0
+        if self.config.drift > 0 and self.allow_overlap and typology in LATE_TYPOLOGIES:
+            # A new scheme: it starts in the last third and is squeezed to fit there.
+            earliest = 2 * period // 3
+            span = max(3_600, min(span, period - earliest - 3_600))
+        latest = period - span
+        offset = earliest + int(self.rng.integers(0, max(1, latest - earliest)))
+        self.progress = offset / period
         return self.pop.period_start + np.timedelta64(offset, "s"), span
+
+    @property
+    def blend(self) -> float:
+        """``amount_blend`` where the pattern starts: with ``drift``, fraud amounts look more ordinary
+        as the period goes on. Look-alikes keep the level's."""
+        if self.config.drift <= 0 or not self.allow_overlap:
+            return self.profile.amount_blend
+        return float(np.clip(self.profile.amount_blend + self.config.drift * (self.progress - 0.5), 0.0, 1.0))
 
     def steps(self, start: np.datetime64, span: int, n: int, ordered: bool = True, business: bool = False) -> np.ndarray:
         """``n`` timestamps inside ``[start, start + span)``. Ordered steps
@@ -233,7 +249,7 @@ class TypologyContext(InjectionContext):
             offsets = self.rng.integers(0, span, size=n)
         else:
             days = self.rng.integers(0, max(1, span // 86_400), size=n)
-            hours = HOUR_PROFILE if not business else BUSINESS_HOURS + 0.02
+            hours = self.pop.rates.hours if not business else BUSINESS_HOURS + 0.02
             hour = self.rng.choice(24, size=n, p=hours / hours.sum())
             offsets = days * 86_400 + hour * 3_600 + self.rng.integers(0, 3_600, size=n)
         offsets = np.minimum(offsets, max(0, span - 1))
@@ -250,7 +266,7 @@ class TypologyContext(InjectionContext):
     def amount(self, signature: float, channel: str, account_idx: int) -> float:
         """The signature amount, or a legitimate-looking one with probability
         ``amount_blend``."""
-        if self.rng.random() < self.profile.amount_blend:
+        if self.rng.random() < self.blend:
             return self.legit_amount(channel, account_idx)
         return float(signature)
 
@@ -267,7 +283,7 @@ class TypologyContext(InjectionContext):
         part of its signature (cash deposits), so it survives with the same probability as the
         signature amount, ``1 - amount_blend``. Decoys keep the memo they ask for.
         """
-        if memo == "deposit" and self.memo_rng.random() >= self.profile.amount_blend:
+        if memo == "deposit" and self.memo_rng.random() >= self.blend:
             return memo
         if memo in ("", "deposit"):
             return str(self.memo_rng.choice(TRANSFER_MEMOS, p=self._memo_p))
@@ -426,11 +442,11 @@ def structuring(ctx: TypologyContext, pattern: Pattern) -> None:
     start, span = ctx.window("structuring")
     n = int(ctx.rng.integers(6, 21))
     threshold = ctx.config.reporting_threshold
-    lo = 0.9 - 0.4 * ctx.profile.amount_blend
+    lo = 0.9 - 0.4 * ctx.blend
     for ts in ctx.steps(start, span, n, ordered=True, business=True):
         fraction = float(ctx.rng.uniform(lo, 0.995))
         amount = threshold * fraction
-        if ctx.rng.random() < ctx.profile.amount_blend * 0.3:
+        if ctx.rng.random() < ctx.blend * 0.3:
             amount = threshold * float(ctx.rng.uniform(1.0, 1.4))  # occasional slip above
         ctx.tx(TRANSFERS, source, int(ctx.rng.choice(receivers)), amount, ts, pattern, "deposit")
 
@@ -488,7 +504,7 @@ def bust_out(ctx: TypologyContext, pattern: Pattern) -> None:
         # The signature is value escalation at high-ticket merchants, not
         # round numbers: card purchases are never round.
         typical = float(merchant_amounts(ctx.rng, ctx.pop, np.array([merchant]), np.array([acc]))[0])
-        multiplier = float(ctx.rng.uniform(4.0, 8.0)) * (1 - ctx.profile.amount_blend) + float(ctx.rng.uniform(1.5, 3.0)) * ctx.profile.amount_blend
+        multiplier = float(ctx.rng.uniform(4.0, 8.0)) * (1 - ctx.blend) + float(ctx.rng.uniform(1.5, 3.0)) * ctx.blend
         ctx.tx(PAYS, acc, merchant, typical * multiplier, ts, pattern)
 
 

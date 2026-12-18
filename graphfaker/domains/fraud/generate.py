@@ -4,6 +4,8 @@ truth, manifest."""
 from __future__ import annotations
 
 import datetime as dt
+import functools
+import os
 import shutil
 import tempfile
 from collections.abc import Iterator
@@ -16,7 +18,7 @@ import polars as pl
 from graphfaker.backends.tables import ID, GraphTables, ParquetAppender, write_parquet
 from graphfaker.domains.fraud import entities, process, typologies
 from graphfaker.domains.fraud.config import FraudConfig
-from graphfaker.engine.events import DAY_US, EVENT, ROWS_IN_FLIGHT, THREADS, EventStore, in_order, joined
+from graphfaker.engine.events import DAY_US, EVENT, ROWS_IN_FLIGHT, THREADS, EventStore, in_order, in_time_order, joined
 from graphfaker.engine.run import GraphRun, Manifest, clear_stale_tables
 from graphfaker.engine.sampling import DEFAULT_SHARD_SIZE
 from graphfaker.engine.seeding import Streams
@@ -28,6 +30,10 @@ TRANSACTIONS_PER_PATTERN = 18
 TX_COLUMNS = ["source", "target", "tx_id", "timestamp", "amount", "memo", "recurring"]
 #: Where each channel's money lands.
 TARGETS = {process.PAYS: "merchant", process.TRANSFERS: "account", process.WIRES: "counterparty"}
+#: Transactions a slice of a day may hold on average before days are cut finer.
+ROWS_PER_SLICE = 2_000_000
+#: How finely a day can be cut.
+DAY_SLICES = (1, 2, 4, 8, 12, 24, 48, 96, 144, 288)
 
 
 def generate(
@@ -97,10 +103,7 @@ def generate_to(
         for name in sorted(nodes):  # accounts before customers, whose text has to be read back
             write_parquet(bank.finished(name, nodes.pop(name)), root / "nodes" / f"{name}.parquet")
         bank.transactions(Path(waiting))
-        with ParquetAppender(root / "edges", process.CHANNELS) as files:
-            for day in bank.days():
-                files.write(day)
-        counts["edges"].update(files.rows)
+        counts["edges"].update(_write_transactions(bank, root / "edges"))
     for name, frame in bank.truth().items():
         write_parquet(frame, root / "truth" / f"{name}.parquet")
     bank.schema.to_yaml(root / "schema.yaml")
@@ -114,6 +117,73 @@ READ_COLUMNS = {
     "Customer": [ID, "segment", "log_income", "activity", entities.REGION],
     "Device": [ID],
 }
+
+#: Above this many transactions a bank writes each channel as a folder of parts, ``PAYS.parquet/part-00000.parquet``
+#: and on, each covering a run of days, so the parts can be written at once. Read in name order they
+#: are the one file, row for row; Polars, pyarrow, DuckDB and Spark read the folder by its name.
+SPLIT_ABOVE = 200_000_000
+#: Transactions a part holds, about. Smaller parts can be written more at once.
+PART_ROWS = 25_000_000
+
+
+def _write_transactions(bank: _Bank, directory: Path) -> dict[str, int]:
+    """Write every transaction, as one file per channel or, for a big bank, a folder of parts."""
+    sizes = bank.slice_sizes()
+    if sizes.sum() <= SPLIT_ABOVE:
+        with ParquetAppender(directory, process.CHANNELS) as files:
+            for block in bank.days():
+                files.write(block)
+        return files.rows
+    per_day = sizes.reshape(bank.store.days, bank.store.slices).sum(axis=1)
+    runs = _runs_of_days(per_day, PART_ROWS)
+    for channel in process.CHANNELS:
+        target = directory / f"{channel}.parquet"
+        _remove(target)  # a file, or parts from a run with more of them
+        target.mkdir()
+    # A part holds its day, read whole (26 bytes a transaction), and a slice of it as text (about 200).
+    each = int(per_day.max()) * EVENT.itemsize + int(sizes.max()) * 200
+    at_once = max(1, min(THREADS, len(runs), _memory_to_spare() // max(1, each)))
+
+    def write(part: int) -> dict[str, int]:
+        first, last = runs[part]
+        with ParquetAppender(directory, process.CHANNELS, file=lambda name: f"{name}.parquet/part-{part:05d}.parquet", threads=1) as files:
+            for block in bank.days(first, last, threads=1):
+                files.write(block)
+        return files.rows
+
+    rows = dict.fromkeys(process.CHANNELS, 0)
+    for written in in_order(write, range(len(runs)), at_once):
+        for channel, n in written.items():
+            rows[channel] += n
+    return rows
+
+
+def _memory_to_spare() -> int:
+    """Half the memory not in use, or 4 GB where the system won't say."""
+    try:
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2
+    except (AttributeError, ValueError, OSError):
+        return 4 * 2**30
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+
+
+def _runs_of_days(per_day: np.ndarray, target: int) -> list[tuple[int, int]]:
+    """Consecutive days, ``(first, last)`` with ``last`` excluded, of about ``target`` transactions each."""
+    runs, first, held = [], 0, 0
+    for day, n in enumerate(per_day.tolist()):
+        if held and held + n > target:
+            runs.append((first, day))
+            first, held = day, 0
+        held += n
+    runs.append((first, len(per_day)))
+    return runs
+
 
 #: The truth tables a run writes.
 TRUTH = ("patterns", "accounts", "transactions", "region")
@@ -161,6 +231,8 @@ class _Bank:
         honest_rng = honest_streams.rng
         first_planted = _first_planted(injection)
         self.opened_late = _honest_openings(pop, first_planted, config, honest_rng)
+        if config.count_signal > 0:
+            _busier_fraud(pop, injection, config.count_signal)
         for account, day in injection.fresh_accounts.items():
             # A mule may already be in another pattern: it opened in time for that one.
             self.opened_late[account] = min(day, first_planted.get(str(pop.account_ids[account]), day))
@@ -169,7 +241,7 @@ class _Bank:
             tables["Account"] = _apply_risk_profile(
                 tables["Account"], injection, config, attribute_streams.rng, self.opened_late
             )
-        phone, address, household_links = entities.add_households(tables["Customer"], uses, honest_rng)
+        phone, address, household_links = entities.add_households(tables["Customer"], uses, honest_rng, config.rate_set.household_phone_rate)
         for source in (phone, address):
             _identity_overrides(source, injection)
         public_links = entities.public_device_links(tables["Customer"], tables["Device"], honest_rng)
@@ -206,9 +278,11 @@ class _Bank:
     def transactions(self, directory: Path | None) -> None:
         """Draw every transaction and file it by day, in memory or in ``directory``."""
         config, pop = self.config, self.pop
-        store = self.store = EventStore(pop.period_start, pop.period_days, directory)
-        stripped = np.zeros(pop.n_accounts, dtype=bool)
-        stripped[list(self.injection.stripped_accounts)] = True
+        per_day = config.num_transactions / pop.period_days
+        slices = next((n for n in DAY_SLICES if per_day / n <= ROWS_PER_SLICE), DAY_SLICES[-1])
+        store = self.store = EventStore(pop.period_start, pop.period_days, directory, slices=slices)
+        budget = max(0, config.num_transactions - config.num_patterns * TRANSACTIONS_PER_PATTERN)
+        keep = _ordinary_share(pop, self.injection, budget, silent=config.profile.silent_mules)
         # An account cannot have been transacting before it existed; drop the
         # ordinary activity that predates its opening.
         opened = np.full(pop.n_accounts, np.iinfo(np.int32).min, dtype=np.int32)
@@ -219,14 +293,13 @@ class _Bank:
             day = (events["stamp"] // DAY_US).astype(np.int32)
             ends = ("source", "target") if channel == process.TRANSFERS else ("source",)
             stands = np.ones(len(events), dtype=bool)
-            for end in ends:
-                stands &= ~stripped[events[end]] & (day >= opened[events[end]])
+            for salt, end in enumerate(ends):
+                stands &= (day >= opened[events[end]]) & (_event_draw(events, salt) < keep[events[end]])
             events = events if stands.all() else events[stands]
             store.add(channel, events)
             return len(events)
 
         # The process works a block of accounts at a time, so what is in flight is bounded.
-        budget = max(0, config.num_transactions - config.num_patterns * TRANSACTIONS_PER_PATTERN)
         process.legitimate_transactions(self.rng, pop, budget, emit, self.contacts, self.merchants)
         logger.info("fraud: %d legitimate transactions", sum(int(store.count(channel).sum()) for channel in process.CHANNELS))
         del self.contacts, self.merchants
@@ -248,34 +321,51 @@ class _Bank:
             events["memo"] = [place[memo] for memo in frame["memo"]]
             events["recurring"] = frame["recurring"].to_numpy()
             store.add(channel, events)
-            self.planted[channel] = (frame["pattern_id"], np.argsort(store.day_of(events), kind="stable"))
+            self.planted[channel] = (frame["pattern_id"], np.argsort(store.slice_of(events), kind="stable"))
         self.numbers = {channel: np.empty(len(ids), dtype=np.int64) for channel, (ids, _) in self.planted.items()}
 
-    def days(self) -> Iterator[dict[str, pl.DataFrame]]:
-        """Each day's transactions per channel, in time order, numbered in time order across channels.
-
-        The days are worked on in parallel: how many transactions come before a day is known from
-        the counts. Left in the order they were made, the planted ones would be the last rows of
-        every file.
-        """
-        counts = {channel: self.store.count(channel) for channel in process.CHANNELS}
-        total = sum(counts.values())
-        before = np.cumsum(total) - total
+    @functools.cached_property
+    def _numbering(self) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """How many transactions come before each slice, and how many planted ones of each channel."""
+        total = sum(self.store.count(channel) for channel in process.CHANNELS)
         planted_before = {
-            channel: np.concatenate([[0], np.cumsum(np.bincount(self._planted_days(channel), minlength=self.store.days))])
+            channel: np.concatenate([[0], np.cumsum(np.bincount(self._planted_slices(channel), minlength=self.store.size))])
             for channel in self.planted
         }
-        busiest = max(1, int(total.max()))
-        threads = max(1, min(THREADS, ROWS_IN_FLIGHT // busiest))
+        return np.cumsum(total) - total, planted_before
+
+    def slice_sizes(self) -> np.ndarray:
+        """Transactions in each slice, every channel together."""
+        return sum(self.store.count(channel) for channel in process.CHANNELS)
+
+    def days(self, first: int = 0, last: int | None = None, threads: int | None = None) -> Iterator[dict[str, pl.DataFrame]]:
+        """Transactions per channel, a slice at a time from day ``first`` up to ``last``, in time order
+        and numbered in time order across channels.
+
+        Slices can be worked on in any order, and runs of days by different callers at once: how many
+        transactions come before a slice is known from the counts. Left in the order they were made,
+        the planted ones would be the last rows of every file.
+        """
+        before, planted_before = self._numbering
+        last = self.store.days if last is None else last
+        if threads is None:
+            threads = max(1, min(THREADS, ROWS_IN_FLIGHT // max(1, int(self.slice_sizes().max()))))
         memos = pl.Series(self.memos, dtype=pl.String)
 
-        def day_tables(day: int) -> dict[str, pl.DataFrame]:
+        def slices() -> Iterator[tuple[int, dict[str, np.ndarray]]]:
+            for day in range(first, last):
+                whole = {channel: self.store.slices_of_day(channel, day) for channel in process.CHANNELS}
+                for i in range(self.store.slices):
+                    yield day * self.store.slices + i, {channel: pieces[i] for channel, pieces in whole.items()}
+
+        def tables(item: tuple[int, dict[str, np.ndarray]]) -> dict[str, pl.DataFrame]:
+            part, blocks = item
             out = {}
-            for channel, block, rows, at in self.store.in_time_order(day, process.CHANNELS):
-                numbers = before[day] + at
+            for channel, block, rows, at in in_time_order(blocks):
+                numbers = before[part] + at
                 if channel in self.planted:
                     # The planted events were filed last, so they are the last rows of the block.
-                    lo, hi = planted_before[channel][day], planted_before[channel][day + 1]
+                    lo, hi = planted_before[channel][part], planted_before[channel][part + 1]
                     number_of = np.empty(len(block), dtype=np.int64)
                     number_of[rows] = numbers
                     self.numbers[channel][self.planted[channel][1][lo:hi]] = number_of[len(block) - (hi - lo) :]
@@ -292,11 +382,11 @@ class _Bank:
                 )
             return out
 
-        return in_order(day_tables, range(self.store.days), threads)
+        return in_order(tables, slices(), threads)
 
-    def _planted_days(self, channel: str) -> np.ndarray:
+    def _planted_slices(self, channel: str) -> np.ndarray:
         stamps = self.injection.transactions[channel]["timestamp"].cast(pl.Datetime("us")).to_physical().to_numpy()
-        return self.store.day_of(stamps)
+        return self.store.slice_of(stamps)
 
     def truth(self) -> dict[str, pl.DataFrame]:
         """What was planted. Only complete once every day has been asked for."""
@@ -336,6 +426,66 @@ class _Bank:
 
 def _no_transactions() -> pl.DataFrame:
     return pl.DataFrame({c: [] for c in TX_COLUMNS})
+
+
+#: How many times its usual business a fraud account does at ``count_signal=1``, beyond the first.
+COUNT_LIFT = 4.0
+#: Share of a fraud account's transfers that go to someone it has not paid before, at ``count_signal=1``.
+COUNT_NEW_PARTNERS = 0.6
+
+
+def _busier_fraud(pop: process.Population, injection: typologies.Injection, signal: float) -> None:
+    """Fraud accounts transact more, with more partners. Decoys do not: they are honest."""
+    members = np.array(sorted({i for p in injection.patterns if p.is_fraud for i in p.roles}), dtype=np.int64)
+    if len(members):
+        pop.account_weight[members] *= 1.0 + COUNT_LIFT * signal
+        pop.known_partner_share = np.full(pop.n_accounts, process.CONTACT_RATE)
+        pop.known_partner_share[members] = process.CONTACT_RATE * (1 - signal) + (1 - COUNT_NEW_PARTNERS) * signal
+
+
+def _ordinary_share(pop: process.Population, injection: typologies.Injection, budget: int, silent: bool) -> np.ndarray:
+    """The share of each account's ordinary transactions that it keeps: one, except for pattern
+    members that are not camouflaged.
+
+    With ``silent`` (``low``) they keep none, and do nothing but their patterns. Otherwise their
+    patterns take the place of ordinary business: such an account loses as many ordinary
+    transactions as its patterns add, and keeps the rest. Losing all of it at every level, as before
+    1.9, made it the quietest kind of account in a busy bank, whatever the level.
+    """
+    keep = np.ones(pop.n_accounts, dtype=np.float32)
+    members = np.fromiter(injection.stripped_accounts, dtype=np.int64)
+    if not len(members) or silent:
+        keep[members] = 0.0
+        return keep
+    planted = np.zeros(pop.n_accounts, dtype=np.int64)
+    for frame in injection.transactions.values():
+        for end in ("source", "target"):
+            ids = frame[end].filter(frame[end].str.starts_with(pop.prefix("account")))
+            if len(ids):
+                np.add.at(planted, pop.positions("account", ids), 1)
+    weight = pop.account_weight
+    usual = budget * weight[members] / weight.sum()
+    keep[members] = np.clip(1.0 - planted[members] / np.maximum(usual, 1e-9), 0.0, 1.0)
+    return keep
+
+
+def _event_draw(events: np.ndarray, salt: int) -> np.ndarray:
+    """A number in [0, 1) fixed by the event itself (when, between whom, how much).
+
+    Deciding with it rather than with the process's random stream means the decision does not
+    depend on the order events are drawn in, or on how many other events there are.
+    """
+    x = events["stamp"].astype(np.uint64)
+    x ^= events["source"].astype(np.uint64) << np.uint64(40)
+    x ^= events["target"].astype(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+    x ^= events["amount"].view(np.uint64) + np.uint64(salt) * np.uint64(0xBF58476D1CE4E5B9)
+    # splitmix64: every input bit reaches every output bit
+    x ^= x >> np.uint64(30)
+    x *= np.uint64(0xBF58476D1CE4E5B9)
+    x ^= x >> np.uint64(27)
+    x *= np.uint64(0x94D049BB133111EB)
+    x ^= x >> np.uint64(31)
+    return (x >> np.uint64(11)).astype(np.float64) / float(1 << 53)
 
 
 def _first_planted(injection: typologies.Injection) -> dict[str, np.datetime64]:

@@ -128,6 +128,30 @@ fraud.generate(scale=0.01, hardness="high", attribute_blend=0.3, seed=1)
 
 The value is recorded in the manifest with the rest of `FraudConfig`.
 
+### Three more settings, all off by default
+
+- **`count_signal`** (0 to 1). At 0 fraud shows mainly in amounts and timing. Raise it and accounts in fraud
+  patterns do up to five times their usual business, mostly with new partners, which is how laundering shows
+  in AMLworld. Look-alikes are left alone.
+- **`drift`** (0 to 1). At 0 fraud is the same all period. Raise it and three typologies (`bust_out`,
+  `synthetic_identity`, `mule_network`) start only in the last third, and planted amounts look more like
+  ordinary ones as the period goes on, so a detector trained on the start can be tested on the end.
+- **`rates`** (`assumed` or `published`). `assumed` is what the pack has always used. `published` swaps six
+  rates for published figures: about 87 transactions an account in 90 days instead of 9 (Fed Diary of
+  Consumer Payment Choice 2025), wires about 0.2% of transactions instead of 5.5% (Fedwire volumes), a daytime
+  spread of hours (ONS card spending by hour, 2024), more and busier credit cards (Fed Payments Study), and
+  fewer shared phones (CDC NHIS 2024). The rest were close already or have no published figure, and stay as
+  assumptions. A published-rates bank is about ten times bigger at the same `scale`.
+
+### Accounts whose patterns are their business
+
+`activity_camouflage` decides what share of pattern accounts also carry ordinary activity. At `low` the rest
+lose all of it and do nothing but the pattern, so in a busy bank they are the quietest accounts there: `low`
+is meant to be easy. At `medium` and `high` (since 1.9) their patterns take the place of ordinary business
+instead: such an account loses as many ordinary transactions as its patterns add and keeps the rest, so being
+quiet doesn't give it away. Before 1.9 every level made them silent, and at 100 transactions an account the
+count alone found fraud at `medium` with an AUC of 0.67.
+
 ## Step 5: assembly (`generate.py`)
 
 Legitimate and injected transactions are numbered in time order across all three channels, `tx_0, tx_1, ...`, so ids increase with time like a real ledger and do not reveal which rows were injected. The rows of each file are in that order too, so a row's place says nothing either. The `PAYS`, `TRANSFERS` and `WIRES` tables carry no labels.

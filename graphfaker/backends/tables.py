@@ -16,7 +16,8 @@ rather than through a file.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+import shutil
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -152,6 +153,7 @@ def write_parquet(frame: pl.DataFrame, path: str | Path, chunk: int = WRITE_CHUN
     produces one Kùzu rejects as INT64. Large frames go out in slices of
     ``chunk`` rows, one row group each, so only a slice is ever copied into
     Arrow memory."""
+    _replace(Path(path))
     if frame.height <= chunk:
         frame.write_parquet(path, use_pyarrow=True)
         return
@@ -172,13 +174,21 @@ class ParquetAppender:
     :data:`WRITE_CHUNK` of one). Each file is written by its own thread.
     """
 
-    def __init__(self, directory: Path, names: Iterable[str]):
+    def __init__(
+        self,
+        directory: Path,
+        names: Iterable[str],
+        file: Callable[[str], str] = lambda name: f"{name}.parquet",
+        threads: int | None = None,
+    ):
         self.directory = Path(directory)
         self.rows = dict.fromkeys(names, 0)
+        self.file = file
+        self.threads = threads or len(self.rows)
         self._writers: dict[str, Any] = {}
 
     def __enter__(self) -> ParquetAppender:
-        self._pool = ThreadPoolExecutor(len(self.rows))
+        self._pool = ThreadPoolExecutor(self.threads)
         return self
 
     def write(self, block: dict[str, pl.DataFrame]) -> None:
@@ -190,7 +200,8 @@ class ParquetAppender:
         for start in range(0, frame.height, WRITE_CHUNK):
             table = frame.slice(start, WRITE_CHUNK).to_arrow()
             if name not in self._writers:
-                self._writers[name] = pq.ParquetWriter(str(self.directory / f"{name}.parquet"), table.schema, compression="zstd")
+                _replace(self.directory / self.file(name))
+                self._writers[name] = pq.ParquetWriter(str(self.directory / self.file(name)), table.schema, compression="zstd")
             self._writers[name].write_table(table)
         self.rows[name] += frame.height
 
@@ -198,6 +209,12 @@ class ParquetAppender:
         self._pool.shutdown()
         for writer in self._writers.values():
             writer.close()
+
+
+def _replace(path: Path) -> None:
+    """Make way for a file at ``path``: a big table written there before may be a folder of parts."""
+    if path.is_dir():
+        shutil.rmtree(path)
 
 
 def _drop_none(data: dict[str, Any]) -> dict[str, Any]:

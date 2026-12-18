@@ -348,6 +348,11 @@ def test_the_packs_declare_their_timing_and_still_produce_the_same_bytes():
     ordinary transactions, and the ones drawn after those move with the budget. The move to drawing
     transactions as numbers, made just before, changed nothing: seven banks matched row for row.
 
+    And in 1.9, when a pattern account that is not camouflaged stopped losing all its ordinary business at
+    medium and high. Checked when it moved: every node table and the patterns are identical; ordinary
+    transactions are redrawn, because those accounts keep recurring payments that change the budget left
+    for the rest. Low banks did not move.
+
     The coordination digest moved when planted follows stopped sharing one date and sockpuppets
     moved onto their shared device instead of adding it to their own. Checked when it moved: every
     node, event and truth table is identical, ``FOLLOWS`` holds the same links with new dates on the
@@ -360,7 +365,7 @@ def test_the_packs_declare_their_timing_and_still_produce_the_same_bytes():
     from graphfaker.domains import get
     from graphfaker.engine.run import fingerprint
 
-    assert fingerprint(get("fraud").run(scale=0.004, seed=42)) == "fdcca00b08e9f27d"
+    assert fingerprint(get("fraud").run(scale=0.004, seed=42)) == "cb7f4975319174ea"
     assert fingerprint(get("supply_chain").run(scale=0.004, seed=42)) == "80e48b568ee3d8c4"
     assert fingerprint(get("coordination").run(scale=0.0006, seed=5)) == "f8ef0994ff7474ae"
 
