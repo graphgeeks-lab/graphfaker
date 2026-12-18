@@ -1,7 +1,7 @@
 """A generated dataset as Senzing-format records, with the answer kept aside.
 
 Entity resolution has no public benchmark worth the name. The datasets where
-resolution matters are registers, and a register has no answer key: nobody
+resolution matters are registers, and a register has no ground truth: nobody
 labelled which of its rows are the same company. The datasets that do carry
 labels are usually too clean to be hard. So a resolver's score is either
 unmeasurable or uninteresting, and both failures are about the data.
@@ -406,7 +406,7 @@ def _write_people(
 
 
 def read_gold(directory: str | Path) -> list[list[str]]:
-    """The answer key as clusters, the shape ``evaluate_clusters`` wants.
+    """The ground truth as clusters, the shape ``evaluate_clusters`` wants.
 
     Single-record entities are left out: a resolver is not credited for
     failing to merge something that only appears once, and

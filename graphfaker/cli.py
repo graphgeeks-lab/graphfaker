@@ -687,7 +687,7 @@ def _register_sink(tables, out: str, sink: str) -> None:
     """A register through the ordinary sinks, with no truth to carry.
 
     The sinks that want labels or a seed (`pyg`, `gen-fraud-graph`) are not
-    offered: a register has no answer key, which is the whole reason to want
+    offered: a register has no ground truth, which is the whole reason to want
     one and the reason it cannot be a training target here.
     """
     allowed = ("parquet", "neo4j-admin", "ladybug", "duckdb")

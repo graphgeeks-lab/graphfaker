@@ -1,4 +1,4 @@
-"""Scoring link predictors against the answer key, and what naive ones get.
+"""Scoring link predictors against the ground truth, and what naive ones get.
 
 ``run.truth["links"]`` holds the hidden true links with two kinds of
 negative each. :func:`evaluate` scores any ranking of those pairs;

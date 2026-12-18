@@ -374,7 +374,7 @@ def test_the_cli_writes_a_dataset_and_reports_it(register, tmp_path):
     assert written["nodes"] == {"Organization": 3, "Person": 1}
     assert (out / "manifest.json").is_file()
 
-    # A sink that needs an answer key is not on offer for a register.
+    # A sink that needs ground truth is not on offer for a register.
     result = runner.invoke(app, ["register", str(register), "--out", str(tmp_path / "pyg"), "--sink", "pyg"])
     assert result.exit_code != 0 and "--sink for a register" in said(result)
 

@@ -190,7 +190,7 @@ in ``benchmarks/rank_agreement/`` and ``docs/rank-agreement.md``; the round 2 de
 diseases, compounds, trials, sites, sponsors and publications, drawn biology-first: hub genes,
 pathway modules, a disease ontology per therapeutic area, and a drug pipeline whose trial outcomes
 depend on whether the target really drives the disease. The causal mechanisms are the ground truth
-(``mechanisms``, ``genes``, ``evidence``), and ``links`` is an answer key for gene-disease link
+(``mechanisms``, ``genes``, ``evidence``), and ``links`` is ground truth for gene-disease link
 prediction and drug repurposing, with random and hard negatives. Hardness controls how much of the
 truth is observed, how strongly observation follows study bias, and how much noise and literature
 hype imitate it. ``baseline_report`` and ``evidence_report`` measure what naive predictors get.
@@ -636,7 +636,7 @@ byte-identical to 1.2.0.
 A supply chain domain pack, the pattern machinery lifted out of the packs
 into the schema and the engine, and a register read in and written back out:
 real company data measured into a reference, and generated data exported as
-an entity resolution dataset with its answer key.
+an entity resolution dataset with its ground truth.
 
 Datasets change for a given seed in the ``supply_chain`` pack, which gained
 addresses, register-shaped names and people. The ``fraud``, ``social`` and
@@ -854,7 +854,7 @@ A real register, and what measuring one changed.
 * ``graphfaker generate ... --sink senzing`` writes an entity resolution
   dataset: records in the format Senzing takes, and the answer in a second
   file. Entity resolution has no public benchmark worth the name because the
-  data cannot provide one, a register having no answer key and a labelled
+  data cannot provide one, a register having no ground truth and a labelled
   dataset usually being too clean to be hard. This writes
   ``senzing/records.jsonl``, where a company appears several times under
   several spellings and at addresses it shares with other companies, and
@@ -876,14 +876,14 @@ A real register, and what measuring one changed.
   and unique addresses would have called all three a success.
 
   What is written round-trips: the pointers in the records reconstruct the
-  answer key exactly through ``SenzingFetcher``, which is the test that it is
+  ground truth exactly through ``SenzingFetcher``, which is the test that it is
   a Senzing dataset rather than a JSON file with the right field names. See
   ``docs/senzing.md``. People, missing attributes and typos are not in it;
   the first two are measured gaps with numbers in the references and the
   third is deliberate.
 * ``docs/notebooks/register_resolution.ipynb``: the paired entity resolution
   experiment, which is what the measuring and the generating were both for.
-  It resolves companies on a real register, where there is no answer key and
+  It resolves companies on a real register, where there is no ground truth and
   so no score, and on a generated dataset carrying the register's measured
   names and addresses, where ``evaluate_clusters`` can say what the resolver
   got. The simplest configuration wins: the name alone, blocked on its stem,
