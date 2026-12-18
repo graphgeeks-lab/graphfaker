@@ -914,6 +914,17 @@ def fraud(
         max=1.0,
         help="How much fraud accounts' own attributes look like everyone else's: 1 (default) the same, 0 all carry a risk profile. The transactions do not change.",
     ),
+    rates: str = typer.Option(
+        "assumed", help="assumed (default): the rates the pack has always used. published: rates from published payment statistics, about ten times busier, with far fewer wires.",
+    ),
+    drift: float = typer.Option(
+        0.0, min=0.0, max=1.0,
+        help="How much fraud changes over the period: 0 (default) not at all; above it, new typologies appear late and fraud amounts look more ordinary over time.",
+    ),
+    count_signal: float = typer.Option(
+        0.0, min=0.0, max=1.0,
+        help="How much fraud shows in how often accounts transact and with how many partners: 0 (default) not at all, 1 five times their usual business.",
+    ),
     transactions_per_account: float = typer.Option(
         None, min=0.001,
         help="How busy the bank is: transactions per account over the period (default 9). Adds ordinary activity; the patterns stay the same.",
@@ -939,6 +950,12 @@ def fraud(
     options = {} if attribute_blend is None else {"attribute_blend": attribute_blend}
     if transactions_per_account is not None:
         options["transactions_per_account"] = transactions_per_account
+    if count_signal:
+        options["count_signal"] = count_signal
+    if drift:
+        options["drift"] = drift
+    if rates != "assumed":
+        options["rates"] = rates
     options |= {"scale": scale, "hardness": hardness, "period_days": period_days}
     if low_memory:
         if sink != "parquet":

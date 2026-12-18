@@ -4,6 +4,7 @@ Large banks are drawn as numbers, filed by day and written out a few days at a t
 may show in the data.
 """
 
+import importlib
 import json
 
 import numpy as np
@@ -52,6 +53,24 @@ def test_threads_do_not_change_the_bank(monkeypatch):
         assert frame.equals(one.tables.edges[name]), name
 
 
+def test_cutting_days_finer_does_not_change_the_bank(monkeypatch, tmp_path):
+    """Busy banks sort a day in slices. Here a small one is cut as finely as it goes, both ways."""
+    config = {"scale": 0.002, "seed": 4, "transactions_per_account": 30}
+    whole = fraud.generate(**config)
+    monkeypatch.setitem(fraud.generate.__globals__, "ROWS_PER_SLICE", 1)
+    cut = fraud.generate(**config)
+    for kind in ("nodes", "edges"):
+        for name, frame in getattr(whole.tables, kind).items():
+            assert frame.equals(getattr(cut.tables, kind)[name]), name
+    for name, frame in whole.truth.items():
+        assert frame.equals(cut.truth[name]), name
+    whole.write(tmp_path / "whole")
+    fraud.generate_to(tmp_path / "cut", **config)
+    assert _files(tmp_path / "whole").keys() == _files(tmp_path / "cut").keys()
+    for name, frame in _files(tmp_path / "whole").items():
+        assert frame.equals(_files(tmp_path / "cut")[name]), name
+
+
 def test_weighted_positions_are_what_choice_draws():
     weights = np.random.default_rng(0).lognormal(size=5_000)
     p = weights / weights.sum()
@@ -74,23 +93,26 @@ def test_weighted_distinct_is_what_choice_draws_without_replacement(size):
     assert a.random() == b.random()
 
 
+@pytest.mark.parametrize("slices", [1, 24])
 @pytest.mark.parametrize("on_disk", [False, True])
-def test_the_store_keeps_every_event_in_the_order_it_came(on_disk, tmp_path):
+def test_the_store_keeps_every_event_in_the_order_it_came(on_disk, slices, tmp_path):
     start = np.datetime64("2024-01-01")
-    store = events.EventStore(start, 5, tmp_path if on_disk else None)
+    store = events.EventStore(start, 5, tmp_path if on_disk else None, slices=slices)
     rng = np.random.default_rng(2)
     blocks = []
     for k in range(3):
         block = np.zeros(1_000, dtype=events.EVENT)
-        block["stamp"] = store.start + rng.integers(0, 5, 1_000) * events.DAY_US  # every time is a tie
+        block["stamp"] = store.start + rng.integers(0, 5 * 24, 1_000) * (events.DAY_US // 24)  # plenty of ties
         block["source"] = np.arange(1_000) + 1_000 * k
         store.add("PAYS", block)
         blocks.append(block)
     every = np.concatenate(blocks)
     assert store.count("PAYS").sum() == 3_000
-    for day in range(5):
-        expected = every[store.day_of(every) == day]
-        assert np.array_equal(store.day("PAYS", day)["source"], expected["source"])
+    for part in range(store.size):
+        expected = every[store.slice_of(every) == part]
+        assert np.array_equal(store.day("PAYS", part)["source"], expected["source"])
+    whole_days = [piece for day in range(5) for piece in store.slices_of_day("PAYS", day)]
+    assert [len(p) for p in whole_days] == [len(store.day("PAYS", part)) for part in range(store.size)]
     assert not len(store.day("WIRES", 0))
 
 
@@ -111,3 +133,30 @@ def test_low_memory_on_the_command_line(tmp_path):
     assert json.loads((out / "manifest.json").read_text())["node_counts"]["Account"] == 5_000
     refused = CliRunner().invoke(app, [*args, "--sink", "duckdb"])
     assert refused.exit_code != 0
+
+
+def test_a_big_bank_writes_each_channel_as_parts_in_time_order(monkeypatch, tmp_path):
+    """Above ``SPLIT_ABOVE`` each channel is a folder of parts, a run of days each, written at once.
+    Read in name order they are the single file, row for row."""
+    module = importlib.import_module("graphfaker.domains.fraud.generate")
+
+    config = {"scale": 0.002, "seed": 5, "transactions_per_account": 30}
+    whole = fraud.generate(**config)
+    monkeypatch.setattr(module, "SPLIT_ABOVE", 1)
+    monkeypatch.setattr(module, "PART_ROWS", 40_000)
+    manifest = fraud.generate_to(tmp_path / "parts", **config)
+    for channel in ("PAYS", "TRANSFERS", "WIRES"):
+        folder = tmp_path / "parts" / "edges" / f"{channel}.parquet"
+        assert folder.is_dir() and len(list(folder.glob("part-*.parquet"))) > 3
+        assert pl.read_parquet(folder).equals(whole.tables.edges[channel]), channel
+        assert manifest.edge_counts[channel] == whole.tables.edges[channel].height
+    for name, frame in whole.truth.items():
+        assert pl.read_parquet(tmp_path / "parts" / "truth" / f"{name}.parquet").equals(frame), name
+    # A database loader points at the parts, and a smaller bank written over it replaces the folder.
+    from graphfaker.sinks.duckdb import _Source
+
+    sql, _ = _Source(tmp_path / "parts")(whole.tables.edges["PAYS"], "edges", "PAYS.parquet")
+    assert sql.endswith("/*.parquet')")
+    monkeypatch.setattr(module, "SPLIT_ABOVE", 10**12)
+    fraud.generate_to(tmp_path / "parts", force=True, **config)
+    assert (tmp_path / "parts" / "edges" / "PAYS.parquet").is_file()

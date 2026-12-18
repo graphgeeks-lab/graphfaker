@@ -17,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from graphfaker.domains.fraud.rates import RATES, Rates
 from graphfaker.schema.patterns import Camouflage, PatternCatalog, PatternSpec
 
 Hardness = Literal["low", "medium", "high"]
@@ -101,9 +102,16 @@ class HardnessProfile(Camouflage):
     transactions are the same at every value, so it moves how much an
     account's own features say without moving what the graph says. Every
     hardness level leaves it at 1; set it with ``FraudConfig.attribute_blend``.
+
+    ``silent_mules``: what happens to the ordinary business of a pattern account that is not
+    camouflaged. True: it loses all of it, so it does nothing but the pattern. In a busy bank that
+    makes it the quietest account there, which is easy to find and is meant to be, at ``low``.
+    False: its patterns take the place of as much business as they add, so being quiet doesn't
+    give it away.
     """
 
     attribute_blend: float = Field(default=1.0, ge=0.0, le=1.0)
+    silent_mules: bool = False
 
     #: The dials are :class:`~graphfaker.schema.patterns.Camouflage`; these
     #: names are what a fraud reader calls them. ``amount_blend`` is the
@@ -121,6 +129,10 @@ class HardnessProfile(Camouflage):
         return self.overlap
 
 
+#: Typologies that only appear in the last third of the period when ``drift`` is on: new schemes.
+LATE_TYPOLOGIES = ("bust_out", "synthetic_identity", "mule_network")
+
+
 HARDNESS_PROFILES: dict[str, HardnessProfile] = {
     "low": HardnessProfile(
         signature_blend=0.0,
@@ -128,6 +140,7 @@ HARDNESS_PROFILES: dict[str, HardnessProfile] = {
         overlap=0.0,
         decoy_ratio=0.0,
         activity_camouflage=0.0,
+        silent_mules=True,
         size_scale=1.0,
     ),
     "medium": HardnessProfile(
@@ -171,6 +184,19 @@ class FraudConfig(BaseModel):
     #: accounts' own attributes look like everyone else's (see
     #: :class:`HardnessProfile`). ``None`` keeps the level's value.
     attribute_blend: float | None = Field(default=None, ge=0.0, le=1.0)
+    #: How much fraud shows in how often an account transacts and with how many partners. At 0, not at
+    #: all; at 1, accounts in fraud patterns do five times their usual ordinary business, mostly with
+    #: new partners. AMLworld's laundering shows mainly this way; 0 keeps the signal in amounts.
+    count_signal: float = Field(default=0.0, ge=0.0, le=1.0)
+    #: How much fraud changes over the period. At 0, not at all. Above it, three typologies
+    #: (:data:`LATE_TYPOLOGIES`) appear only in the last third, and planted amounts look more like
+    #: ordinary ones as the period goes on, by ``drift`` from start to end. Look-alikes don't change.
+    drift: float = Field(default=0.0, ge=0.0, le=1.0)
+    #: Which rates the bank is drawn with: ``assumed``, as the pack always has, or ``published``, which
+    #: replaces the six furthest from published figures (see :mod:`graphfaker.domains.fraud.rates`):
+    #: about 87 transactions an account in 90 days, far fewer wires, a daytime spread of hours, more
+    #: credit cards and fewer shared phones.
+    rates: Literal["assumed", "published"] = "assumed"
     #: How busy the bank is: transactions per account over the period. ``None`` keeps the
     #: convention's 9. Raising it adds ordinary activity; the accounts and the number of patterns
     #: stay the same, so the fraud is a smaller share of the transactions.
@@ -207,6 +233,9 @@ class FraudConfig(BaseModel):
     def num_transactions(self) -> int:
         if self.transactions_per_account is not None:
             return max(2_000, round(self.num_accounts * self.transactions_per_account))
+        if self.rates != "assumed":
+            per_account = self.rate_set.transactions_per_account * self.period_days / 90
+            return max(2_000, round(self.num_accounts * per_account))
         return max(2_000, round(BASE_TRANSACTIONS * self.scale))
 
     @property
@@ -222,6 +251,10 @@ class FraudConfig(BaseModel):
         if self.patterns is not None:
             return {name: self.patterns.get(name, 0) for name in TYPOLOGIES}
         return CATALOG.counts(self.num_patterns)
+
+    @property
+    def rate_set(self) -> Rates:
+        return RATES[self.rates]
 
     @property
     def profile(self) -> HardnessProfile:

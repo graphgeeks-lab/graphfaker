@@ -42,31 +42,42 @@ R = TypeVar("R")
 
 
 class EventStore:
-    """Events by channel and day, in memory or, given ``directory``, on disk.
+    """Events by channel and slice of the period, in memory or, given ``directory``, on disk.
 
-    Within a channel and day, events keep the order they were added in, so ties in time are
-    broken the same way wherever the store lives.
+    A slice is a day, or with ``slices`` a part of one, for banks busy enough that a day is too much
+    to sort at once. Within a channel and slice, events keep the order they were added in, so ties
+    in time are broken the same way wherever the store lives and however days are cut.
     """
 
-    def __init__(self, start: np.datetime64, days: int, directory: Path | None = None, dtype: np.dtype = EVENT):
+    def __init__(
+        self,
+        start: np.datetime64,
+        days: int,
+        directory: Path | None = None,
+        dtype: np.dtype = EVENT,
+        slices: int = 1,
+    ):
         self.start = int(start.astype("datetime64[us]").astype(np.int64))
         self.days = days
+        self.slices = slices
+        #: Slices in the whole period; with one slice a day, the days.
+        self.size = days * slices
         self.directory = directory
         self.dtype = dtype
         self._parts: dict[str, list[tuple[np.ndarray | Path, np.ndarray]]] = {}
 
-    def day_of(self, events: np.ndarray) -> np.ndarray:
-        """Which day of the period each event (or bare stamp) is filed under."""
+    def slice_of(self, events: np.ndarray) -> np.ndarray:
+        """Which slice each event (or bare stamp) is filed under."""
         stamps = events["stamp"] if events.dtype == self.dtype else events
-        return np.clip((stamps - self.start) // DAY_US, 0, self.days - 1).astype(np.int32)
+        return np.clip((stamps - self.start) // (DAY_US // self.slices), 0, self.size - 1).astype(np.int32)
 
     def add(self, channel: str, events: np.ndarray) -> None:
         if not len(events):
             return
-        day = self.day_of(events)
-        bounds = np.concatenate([[0], np.cumsum(np.bincount(day, minlength=self.days))])
+        place = self.slice_of(events)
+        bounds = np.concatenate([[0], np.cumsum(np.bincount(place, minlength=self.size))])
         # Sixteen-bit integers are sorted by radix, about ten times faster.
-        events = events[np.argsort(day.astype(np.uint16) if self.days <= 1 << 16 else day, kind="stable")]
+        events = events[np.argsort(place.astype(np.uint16) if self.size <= 1 << 16 else place, kind="stable")]
         parts = self._parts.setdefault(channel, [])
         if self.directory is None:
             parts.append((events, bounds))
@@ -76,11 +87,12 @@ class EventStore:
         parts.append((path, bounds))
 
     def count(self, channel: str) -> np.ndarray:
-        """Events on each day."""
-        return sum((np.diff(bounds) for _, bounds in self._parts.get(channel, [])), np.zeros(self.days, dtype=np.int64))
+        """Events in each slice."""
+        return sum((np.diff(bounds) for _, bounds in self._parts.get(channel, [])), np.zeros(self.size, dtype=np.int64))
 
     def day(self, channel: str, day: int) -> np.ndarray:
-        """The channel's events on ``day``, in the order they were added."""
+        """The channel's events in slice ``day`` (a day, unless days are cut), in the order they
+        were added."""
         found = []
         for part, bounds in self._parts.get(channel, []):
             first, last = int(bounds[day]), int(bounds[day + 1])
@@ -92,21 +104,45 @@ class EventStore:
                 found.append(part[first:last])
         return np.concatenate(found) if found else np.empty(0, dtype=self.dtype)
 
-    def in_time_order(self, day: int, channels: Iterable[str]) -> Iterator[tuple[str, np.ndarray, np.ndarray, np.ndarray]]:
-        """Each channel's events on ``day`` in time order, as ``(channel, events, rows, at)``.
+    def slices_of_day(self, channel: str, day: int) -> list[np.ndarray]:
+        """The channel's events on calendar ``day``, one array a slice. Read whole, so the disk
+        sees one read a part rather than one a slice."""
+        first, last = day * self.slices, (day + 1) * self.slices
+        found: list[list[np.ndarray]] = [[] for _ in range(self.slices)]
+        for part, bounds in self._parts.get(channel, []):
+            edges = bounds[first : last + 1]
+            lo, hi = int(edges[0]), int(edges[-1])
+            if lo == hi:
+                continue
+            if isinstance(part, Path):
+                events = np.fromfile(part, dtype=self.dtype, count=hi - lo, offset=lo * self.dtype.itemsize)
+            else:
+                events = part[lo:hi]
+            for i, (a, b) in enumerate(zip(edges[:-1] - lo, edges[1:] - lo)):
+                if a < b:
+                    found[i].append(events[a:b])
+        empty = np.empty(0, dtype=self.dtype)
+        return [np.concatenate(pieces) if pieces else empty for pieces in found]
 
-        ``rows`` is where each event was in :meth:`day`, and ``at`` its place in time among the
-        day's events in every channel. Ties keep channel order, then the order they were added in.
-        """
-        blocks = {channel: self.day(channel, day) for channel in channels}
-        order = np.argsort(np.concatenate([block["stamp"] for block in blocks.values()]), kind="stable")
-        first = 0
-        for channel, block in blocks.items():
-            if len(block):
-                at = np.flatnonzero((order >= first) & (order < first + len(block)))
-                rows = order[at] - first
-                first += len(block)
-                yield channel, block[rows], rows, at
+    def in_time_order(self, day: int, channels: Iterable[str]) -> Iterator[tuple[str, np.ndarray, np.ndarray, np.ndarray]]:
+        """Each channel's events in slice ``day`` in time order; see :func:`in_time_order`."""
+        return in_time_order({channel: self.day(channel, day) for channel in channels})
+
+
+def in_time_order(blocks: dict[str, np.ndarray]) -> Iterator[tuple[str, np.ndarray, np.ndarray, np.ndarray]]:
+    """Each channel's events in time order, as ``(channel, events, rows, at)``.
+
+    ``rows`` is where each event was in its block, and ``at`` its place in time among the events of
+    every channel. Ties keep channel order, then the order they were added in.
+    """
+    order = np.argsort(np.concatenate([block["stamp"] for block in blocks.values()]), kind="stable")
+    first = 0
+    for channel, block in blocks.items():
+        if len(block):
+            at = np.flatnonzero((order >= first) & (order < first + len(block)))
+            rows = order[at] - first
+            first += len(block)
+            yield channel, block[rows], rows, at
 
 
 def weighted_positions(rng: np.random.Generator, cumulative: np.ndarray, size: int) -> np.ndarray:

@@ -88,7 +88,9 @@ class _Source:
 
     def __call__(self, frame: pl.DataFrame, *parts: str) -> tuple[str, dict[str, Any]]:
         if self.root is not None:
-            return f'"{_path(self.root, *parts)}"', {}
+            path = _path(self.root, *parts)
+            # A big table is a folder of parts (``PAYS.parquet/part-00000.parquet``); COPY takes a pattern.
+            return f'"{path}/*.parquet"' if (self.root / Path(*parts)).is_dir() else f'"{path}"', {}
         return "$df", {"df": frame.to_arrow()}
 
 

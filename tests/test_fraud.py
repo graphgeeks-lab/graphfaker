@@ -212,7 +212,7 @@ def test_low_hardness_strips_camouflage_and_adds_no_decoys(low):
     fraud_accounts = low.truth["accounts"].filter(pl.col("is_fraud"))["account_id"]
     legit_ids = low.truth["transactions"]["tx_id"]
     legit = run_tx(low).filter(~pl.col("tx_id").is_in(legit_ids.implode()))
-    # No pattern account carries legitimate activity at low hardness.
+    # No pattern account carries legitimate activity at low hardness: its mules are silent by design.
     assert legit.filter(pl.col("source").is_in(fraud_accounts.implode())).height == 0
 
 

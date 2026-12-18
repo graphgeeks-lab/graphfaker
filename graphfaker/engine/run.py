@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import shutil
 from collections.abc import Iterator
 from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass, field
@@ -141,7 +142,7 @@ def clear_stale_tables(root: Path, expected: dict[str, set[str]], *, force: bool
             "directory, or replace the dataset: --force on the command line, force=True here."
         )
     for path in leftover:
-        path.unlink()
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
 
 
 @contextlib.contextmanager

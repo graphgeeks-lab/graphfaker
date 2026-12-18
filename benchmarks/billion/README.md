@@ -51,6 +51,31 @@ graphfaker fraud --scale 10 --transactions-per-account 10.2 --seed 42 --workers 
 
 The last column needs a bank of about this size: there are 5,151 fraud accounts in the 10M bank and 50,954 in this one.
 
+## Ten billion
+
+18 December 2026, GraphFaker 1.8.0 plus the busy-day slicing that is in 1.9.0, on an 8-vCPU `r7i.2xlarge`
+(64 GB, 600 GB disk).
+
+```sh
+graphfaker fraud --scale 10 --transactions-per-account 102 --seed 42 --workers 8 --low-memory --out ./bank
+```
+
+| | |
+|---|---|
+| accounts | 100,000,000 |
+| transactions | 10,010,077,938 (86 an account, about what US consumers make in a quarter) |
+| time | 1 h 46 min: 51 min drawing on one core, 29 min writing |
+| peak memory | 43 GB, the same as at one billion: memory follows accounts |
+| files | 129 GB, and 243 GB of working records while it ran |
+
+`check_bank.py` read all 10,010,077,938 rows back in about an hour and 9 GB, and found no problem: every id once,
+every file in time order, all 15,000 patterns complete, nothing before an account opened. The structure is in
+`ten_billion_check.json`. One number is worth knowing: transaction count alone finds fraud with an AUC of 0.66 in
+a bank this busy, because 1.8.0 leaves uncamouflaged mules silent. 1.9.0 fixes that at `medium` and `high`.
+
+The first two checks ran out of memory (a yes/no array per transaction, then a filtered text column that held
+on to every row group). The checker here is the third.
+
 ## What this does not show
 
 - That results here carry over to a real bank. It shows that GraphFaker is consistent with itself.

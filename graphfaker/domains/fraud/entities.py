@@ -16,6 +16,7 @@ import polars as pl
 
 from graphfaker.backends.tables import ID
 from graphfaker.domains.fraud.config import FraudConfig
+from graphfaker.domains.fraud.rates import ASSUMED
 from graphfaker.engine.run import node_pool
 from graphfaker.engine.sampling import sample_latent, sample_nodes
 from graphfaker.engine.seeding import Streams
@@ -53,9 +54,9 @@ MERCHANT_CATEGORIES: dict[str, tuple[float, float, bool]] = {
 MERCHANT_WEIGHTS = [12, 14, 6, 14, 3, 3, 5, 6, 8, 10, 12]
 
 ACCOUNT_TYPES = ["checking", "savings", "business", "credit"]
-ACCOUNT_TYPE_WEIGHTS = [55, 25, 8, 12]
+ACCOUNT_TYPE_WEIGHTS = list(ASSUMED.account_type_weights)
 #: Relative transaction rate by account type.
-ACCOUNT_ACTIVITY = {"checking": 1.0, "savings": 0.15, "business": 2.5, "credit": 0.8}
+ACCOUNT_ACTIVITY = ASSUMED.account_activity
 STATUS_ACTIVITY = {"active": 1.0, "dormant": 0.05, "closed": 0.0}
 
 #: What a fraud account looks like when ``attribute_blend`` gives it a risk
@@ -86,7 +87,7 @@ HOUSEHOLD_CUSTOMER_SHARE = 0.12
 HOUSEHOLD_SIZES = {2: 52, 3: 22, 4: 14, 5: 7, 6: 3, 7: 2}
 #: Of those households, the share with one phone number between them, and with one device.
 #: The two are drawn independently, so some share all three, as a synthetic identity ring does.
-HOUSEHOLD_PHONE_RATE = 0.35
+HOUSEHOLD_PHONE_RATE = ASSUMED.household_phone_rate
 HOUSEHOLD_DEVICE_RATE = 0.45
 #: Share of devices open to the public (a library, a shop counter), and how many customers of
 #: the region sign in on one.
@@ -131,7 +132,7 @@ def schema(config: FraudConfig) -> GraphSchema:
         id_prefix="acc",
         attributes={
             "customer": ForeignKeySampler(node_type="Customer", same_group=REGION),
-            "account_type": CategorySampler(values=ACCOUNT_TYPES, weights=ACCOUNT_TYPE_WEIGHTS),
+            "account_type": CategorySampler(values=ACCOUNT_TYPES, weights=list(config.rate_set.account_type_weights)),
             "status": CategorySampler(values=["active", "dormant", "closed"], weights=[90, 8, 2]),
             "currency": ConstantSampler(value=config.currency),
             "balance": LognormalSampler(mu="@region.log_balance", sigma=1.2, decimals=2),
@@ -272,7 +273,7 @@ def _grouped(region: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def add_households(
-    customers: pl.DataFrame, uses: pl.DataFrame, rng: np.random.Generator
+    customers: pl.DataFrame, uses: pl.DataFrame, rng: np.random.Generator, phone_rate: float = HOUSEHOLD_PHONE_RATE
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Customers who live together: one address, sometimes one phone, sometimes one device.
 
@@ -297,7 +298,7 @@ def add_households(
         own = np.arange(customers.height)
         return own, own.copy(), np.empty((0, 2), dtype=np.int64)
     start = np.concatenate(starts)
-    shares_phone, shares_device = (rng.random((len(start), 2)) < (HOUSEHOLD_PHONE_RATE, HOUSEHOLD_DEVICE_RATE)).T
+    shares_phone, shares_device = (rng.random((len(start), 2)) < (phone_rate, HOUSEHOLD_DEVICE_RATE)).T
     home = np.repeat(np.arange(len(start)), np.diff(np.append(start, len(order))))
     head = order[start][home]
 

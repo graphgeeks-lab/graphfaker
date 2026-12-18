@@ -332,7 +332,10 @@ Three commands look at datasets and schema files without generating anything. `g
   | 1.0 | 10,000,000 | 90,000,000 | 1,000 | a minute and a half and 5 GB of memory with `--workers 6 --low-memory` |
 
 - `--transactions-per-account`: how busy the bank is, 9 by default. Raise it for more transactions without more customers; `--scale 1.0 --transactions-per-account 50` is about 500 million. The patterns stay the same, so fraud becomes a smaller share.
-- `--low-memory`: write straight to disk instead of building the bank in memory first. The files are the same. Use it from about `--scale 0.5` on a 16 GB machine. It writes Parquet only and skips the reports.
+- `--low-memory`: write straight to disk instead of building the bank in memory first. The files are the same. Use it from about `--scale 0.5` on a 16 GB machine. It writes Parquet only and skips the reports. Above 200 million transactions each kind is written as a folder of parts (`edges/PAYS.parquet/part-00000.parquet` and on), which Polars, pyarrow, DuckDB and Spark read by the folder's name.
+- `--rates published`: draw the bank with rates from published payment statistics instead of the pack's assumptions: about 87 transactions an account a quarter, far fewer wires, daytime hours, more credit cards. About ten times bigger at the same `--scale`, and fraud is harder to find. See [docs/fraud-generation.md](docs/fraud-generation.md).
+- `--count-signal` (0 to 1): how much fraud shows in how often accounts transact and with how many partners, as it does in AMLworld. Off by default.
+- `--drift` (0 to 1): how much fraud changes over the period: new schemes late, amounts that look more ordinary. Off by default, so a time split and a random split agree.
 
 - `--hardness`: how well the injected fraud hides in normal activity. It changes the amounts, the timing, the ring sizes, whether pattern accounts also have ordinary activity, and whether look-alike legitimate structures (decoys) are added.
 
@@ -470,7 +473,7 @@ graphfaker fraud --scale 1.0 --seed 42 --workers 6 --low-memory --out ./bank
 | 22.5M | 200M | 3.5 to 4.2 min | 10.3 GB | 4.1 GB |
 | 10M, busier (`--transactions-per-account 50.5`) | 496M | 4.6 to 5.7 min | 4.8 GB | 6.4 GB |
 
-On AWS with 16 vCPUs, a bank of 100 million accounts and 1,005,723,708 transactions took 18 minutes and 43 GB; [benchmarks/billion](benchmarks/billion/README.md) checks that it is still a useful bank.
+On AWS with 16 vCPUs, a bank of 100 million accounts and 1,005,723,708 transactions took 18 minutes and 43 GB, and with 8 vCPUs, 10,010,077,938 transactions took 1 hour 46 minutes and the same 43 GB, every row checked; [benchmarks/billion](benchmarks/billion/README.md) has both and checks that the bank is still useful.
 
 The ranges are two runs on a laptop that was doing other work. Memory follows the number of accounts, not transactions. With one worker, 90M took 165 s. Without `--low-memory` the whole bank is held in memory: 4.8 GB for 27M transactions, and more than 12 GB for 90M.
 

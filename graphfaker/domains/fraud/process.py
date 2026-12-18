@@ -35,11 +35,11 @@ import polars as pl
 from graphfaker.backends.tables import ID
 from graphfaker.domains.fraud.config import FraudConfig
 from graphfaker.domains.fraud.entities import (
-    ACCOUNT_ACTIVITY,
     MERCHANT_CATEGORIES,
     REGION,
     STATUS_ACTIVITY,
 )
+from graphfaker.domains.fraud.rates import ASSUMED, Rates
 from graphfaker.engine.events import EVENT, cumulative_weights, weighted_positions
 from graphfaker.engine.process import (
     actor_counts,
@@ -67,12 +67,7 @@ PAYS, TRANSFERS, WIRES = "PAYS", "TRANSFERS", "WIRES"
 CHANNELS = (PAYS, TRANSFERS, WIRES)
 
 #: Channel mix by account type: (PAYS, TRANSFERS, WIRES).
-CHANNEL_MIX = {
-    "checking": (0.70, 0.27, 0.03),
-    "savings": (0.10, 0.85, 0.05),
-    "business": (0.35, 0.50, 0.15),
-    "credit": (0.97, 0.03, 0.00),
-}
+CHANNEL_MIX = ASSUMED.channel_mix
 
 #: Day-of-week weights, Monday first.
 WEEKDAY_PROFILE = {
@@ -81,34 +76,7 @@ WEEKDAY_PROFILE = {
     WIRES: [1.2, 1.1, 1.1, 1.1, 1.2, 0.15, 0.1],
 }
 #: Hour-of-day weights: quiet nights, a lunchtime peak, an evening peak.
-HOUR_PROFILE = np.array(
-    [
-        0.2,
-        0.1,
-        0.08,
-        0.06,
-        0.06,
-        0.1,
-        0.3,
-        0.6,
-        0.9,
-        1.0,
-        1.1,
-        1.2,
-        1.4,
-        1.3,
-        1.1,
-        1.0,
-        1.1,
-        1.3,
-        1.5,
-        1.4,
-        1.1,
-        0.8,
-        0.5,
-        0.3,
-    ]
-)
+HOUR_PROFILE = ASSUMED.hours
 BUSINESS_HOURS = np.array([0.0] * 8 + [1.0] * 10 + [0.0] * 6)
 
 #: The three channels' timing, as declarations the engine runs. One per
@@ -275,6 +243,11 @@ class Population:
     period_start: np.datetime64  # [s]
     period_days: int
     _sizes: dict[str, int] = field(default_factory=dict)
+    #: Per account, the chance a transfer goes to someone it knows, when it differs from
+    #: ``CONTACT_RATE`` for some accounts (``count_signal``); otherwise ``None``.
+    known_partner_share: np.ndarray | None = None
+    #: The rates the bank is drawn with (``FraudConfig.rates``).
+    rates: Rates = ASSUMED
 
     @property
     def n_accounts(self) -> int:
@@ -291,9 +264,10 @@ class Population:
     @functools.cached_property
     def account_weight(self) -> np.ndarray:
         """Relative transaction rate of every account."""
-        type_factor = self.account_type.lookup(ACCOUNT_ACTIVITY)
+        type_factor = self.account_type.lookup(self.rates.account_activity)
         status_factor = self.account_status.lookup(STATUS_ACTIVITY)
         return self.customer_activity[self.account_customer] * type_factor * status_factor
+
 
     @functools.cached_property
     def merchant_spend(self) -> tuple[np.ndarray, np.ndarray]:
@@ -319,6 +293,10 @@ class Population:
         if prefix is None:
             return table_ids.gather(np.asarray(index, dtype=np.int64))
         return (prefix + pl.Series(np.asarray(index, dtype=np.int64)).cast(pl.String)).alias("id")
+
+    def prefix(self, table: str) -> str:
+        """What every id of ``table`` starts with ("" when ids are not numbered)."""
+        return self._prefix(table) or ""
 
     def positions(self, table: str, ids: pl.Series) -> np.ndarray:
         """The row position of each id: what :meth:`ids` undoes."""
@@ -402,6 +380,7 @@ def population(tables: dict[str, pl.DataFrame], config: FraudConfig) -> Populati
         counterparty_ids=counterparties[ID],
         period_start=np.datetime64(config.period_start.isoformat(), "s"),
         period_days=config.period_days,
+        rates=config.rate_set,
     )
 
 
@@ -418,15 +397,15 @@ def sample_timestamps(
     pop: Population,
     n: int,
     channel: str,
-    hours: np.ndarray = HOUR_PROFILE,
+    hours: np.ndarray | None = None,
 ) -> np.ndarray:
     """``n`` timestamps over the period following the channel's seasonality.
 
-    ``hours`` overrides the channel's own hour profile, which is how the
-    recurring flows land inside the working day.
+    ``hours`` overrides the bank's hour profile, which is how wires land inside the working day.
     """
     timing = TIMING[channel]
-    if hours is not HOUR_PROFILE:
+    hours = pop.rates.hours if hours is None else hours
+    if not np.array_equal(hours, HOUR_PROFILE):
         timing = timing.model_copy(update={"hour": HourProfile(weights=tuple(hours))})
     return engine_timestamps(rng, timing, pop.period_start, day_weights(pop, channel), n)
 
@@ -629,7 +608,7 @@ def recurring_flows(
             ok = ~np.isnat(stamps)
             if not ok.any():
                 continue
-            hour = hours_of_day(rng, channel.timing.hour, int(ok.sum()))
+            hour = hours_of_day(rng, HourProfile(weights=pop.rates.hour_profile), int(ok.sum()))
             ts = stamps[ok] + (hour * 3_600).astype("timedelta64[s]")
             amount = base[ok] * rng.normal(1.0, jitter, size=ok.sum())
             kept += emit(PAYS, _events(acc[ok], merchant[ok], amount, ts, recurring=True))
@@ -680,7 +659,8 @@ def adhoc_flows(
     # The declaration allocates: the budget over accounts by activity, then
     # each account's events over the channels by what kind of account it is.
     counts = actor_counts(rng, weights, budget)
-    mix = actor_mix_matrix(PROCESS.actor_mix, pop.account_type.names)[pop.account_type.codes]
+    actor_mix = PROCESS.actor_mix.model_copy(update={"shares": pop.rates.channel_mix})
+    mix = actor_mix_matrix(actor_mix, pop.account_type.names)[pop.account_type.codes]
     pays, transfers, wires = split_by_mix(rng, counts, mix)
     del counts, mix
 
@@ -699,7 +679,8 @@ def adhoc_flows(
         src = np.repeat(np.arange(first, last), transfers[first:last])
         if not len(src):
             continue
-        known = rng.random(len(src)) < CONTACT_RATE
+        share = CONTACT_RATE if pop.known_partner_share is None else pop.known_partner_share[src]
+        known = rng.random(len(src)) < share
         dst = np.empty(len(src), dtype=np.int64)
         dst[known] = contacts.sample(rng, src[known])
         strangers = np.flatnonzero(~known)
