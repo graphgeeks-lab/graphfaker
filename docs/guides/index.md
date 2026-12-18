@@ -16,6 +16,7 @@ How GraphFaker turns a schema into a graph, how the fraud pack builds a bank and
 - [Measuring duplication in an LLM-built knowledge graph](../notebooks/duplication_experiment.ipynb): the experiment, end to end.
 - [A real register, and a generated one you can score](../notebooks/register_resolution.ipynb): resolve companies on a real register where there is no ground truth, then on a generated one with the same measured shape where there is. The simplest approach wins, both obvious improvements cost precision, and matching on address takes it to 0.03.
 - [Scaling: what was measured](../scaling.md): generation time, memory and what `--workers` is worth, on two machines, with the reproduce commands.
+- [Ten billion transactions, and what bigger is good for](../scaling-to-ten-billion.md): how the fraud pack got from ninety million transactions to ten billion, the bugs that only showed up at size, and what a bigger bank buys a detector comparison.
 - [Speed, realism and hard negatives](../scaling-and-realism.md): what the measurements mean for synthetic fraud data, why speed is what makes a rare-event benchmark usable, and how the fraud pack compares to Santander's gen-fraud-graph.
 
 ```{toctree}
@@ -32,6 +33,7 @@ How GraphFaker turns a schema into a graph, how the fraud pack builds a bank and
 ../senzing
 entity-resolution
 ../scaling
+../scaling-to-ten-billion
 ../scaling-and-realism
 Investigating a supply chain <../notebooks/supply_chain_investigation>
 Measuring duplication <../notebooks/duplication_experiment>
