@@ -110,12 +110,26 @@ def test_record_ids_and_row_order_say_nothing_about_the_entity(high):
             known = [(pos, rid) for pos, rid in enumerate(ids) if rid in entity]
             if len(known) < 20:
                 continue
-            by_id = sum(_number(rid) == _entity_index(entity[rid]) for _, rid in known) / len(known)
-            by_row = sum(pos == _entity_index(entity[rid]) for pos, rid in known) / len(known)
+            by_id = sum(_number(rid) == _entity_index(entity[rid]) for _, rid in known)
+            by_row = sum(pos == _entity_index(entity[rid]) for pos, rid in known)
             ranks = pl.DataFrame({"pos": [p for p, _ in known], "ent": [_entity_index(entity[r]) for _, r in known]})
             rho = ranks.select(pl.corr("pos", "ent", method="spearman")).item()
-            assert by_id < 0.05 and by_row < 0.05, (label, source, by_id, by_row)
+            # A random numbering agrees about once, however few records there are.
+            chance = max(5, 0.05 * len(known))
+            assert by_id < chance and by_row < chance, (label, source, by_id, by_row)
             assert abs(rho) < 0.3, (label, source, rho)
+
+
+def test_edge_order_does_not_line_sources_up(high):
+    """Every source's edges used to be in canonical order, so the first gene in the registry's
+    edges was the first in the genome snapshot's: the order resolved what the ids did not."""
+    cw = high.truth["crosswalk"].filter(~pl.col("ambiguous"))
+    entity = dict(zip(cw["record_id"].to_list(), cw["entity"].to_list(), strict=True))
+    for rel, end in (("HAS_PROTEIN_CLASS", "source"), ("PARTICIPATES_IN", "source"), ("TARGETS", "source"),
+                     ("DEVELOPS", "target"), ("IN_AREA", "source")):  # fmt: skip
+        ids = [_entity_index(entity[r]) for r in high.tables.edges[rel][end].to_list() if r in entity]
+        rho = pl.DataFrame({"pos": range(len(ids)), "ent": ids}).select(pl.corr("pos", "ent", method="spearman")).item()
+        assert abs(rho) < 0.3, (rel, rho)
 
 
 def test_conflicts_are_what_the_records_say(medium):

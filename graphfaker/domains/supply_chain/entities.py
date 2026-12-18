@@ -354,42 +354,19 @@ def add_people(
     somewhere rather than being registered through an agent, and sometimes
     that address is the company's.
     """
-    companies = [
-        str(value)
-        for label in COMPANY_TYPES
-        if label in tables
-        for value in tables[label]["id"].to_list()
-    ]
+    companies = pl.concat([tables[label][ID] for label in COMPANY_TYPES if label in tables])
     people, links = attach(streams, companies)
-    if not people:
+    if not people.height:
         return tables, {}
 
-    # An explicit schema, because the first rows are the ones with no name
-    # parts recorded: inferring from them types the columns as null and the
-    # first person who does have a surname fails to append.
-    frame = pl.DataFrame(
-        people,
-        schema={
-            "id": pl.String, "name": pl.String,
-            "first": pl.String, "middle": pl.String, "last": pl.String,
-        },
-    )
-    addresses = shared_addresses(streams, frame.height, RETAIL)
-    tables["Person"] = frame.with_columns(
-        [pl.Series(name, values) for name, values in addresses.items()]
-    )
+    addresses = shared_addresses(streams, people.height, RETAIL)
+    tables["Person"] = people.with_columns([pl.Series(name, values) for name, values in addresses.items()])
 
     edges: dict[str, pl.DataFrame] = {}
     for role, relationship in PERSON_RELATIONSHIPS.items():
-        rows = [link for link in links if link["role"] == role]
-        if rows:
-            edges[relationship] = pl.DataFrame(
-                {
-                    SOURCE: [str(link["person"]) for link in rows],
-                    TARGET: [str(link["company"]) for link in rows],
-                    "role": [role] * len(rows),
-                }
-            )
+        rows = links.filter(pl.col("role") == role)
+        if rows.height:
+            edges[relationship] = rows.rename({"person": SOURCE, "company": TARGET})
     return tables, edges
 
 

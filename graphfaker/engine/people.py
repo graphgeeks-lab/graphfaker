@@ -36,6 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+import polars as pl
 
 from graphfaker.engine.seeding import Streams
 
@@ -89,6 +90,10 @@ class PeopleProfile:
 #: The measured profile.
 REGISTER = PeopleProfile()
 
+#: The columns of the two tables :func:`attach` returns.
+PERSON = dict.fromkeys(("id", "name", "first", "middle", "last"), pl.String)
+LINK = dict.fromkeys(("person", "company", "role"), pl.String)
+
 #: Every company with a board, for a domain that wants one. Rarely true of
 #: anything real, so a domain using it should be saying something.
 EVERY_COMPANY = PeopleProfile(
@@ -135,9 +140,9 @@ def _draw(rng: np.random.Generator, size: int, curve: tuple[tuple[float, float],
 
 def attach(
     streams: Streams,
-    company_ids: list[str],
+    company_ids: pl.Series,
     profile: PeopleProfile = REGISTER,
-) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+) -> tuple[pl.DataFrame, pl.DataFrame]:
     """People, and which companies they are attached to.
 
     Returns ``(people, links)``. A person has an ``id``, a ``name``, and
@@ -148,14 +153,11 @@ def attach(
     caller can pass its node ids in any order.
     """
     rng = streams.rng
-    if not company_ids:
-        return [], []
-
     attached_count = round(profile.attached_share * len(company_ids))
     if attached_count <= 0:
         # Too few companies for the measured share to reach one. Attaching
         # nobody is the honest answer and the common case in the register.
-        return [], []
+        return pl.DataFrame(schema=PERSON), pl.DataFrame(schema=LINK)
     per_company = allocate(attached_count, profile)
     chosen = rng.choice(len(company_ids), size=len(per_company), replace=False)
     # Which company is the busy one is random; how busy the busiest is, is not.
@@ -164,55 +166,31 @@ def attach(
 
     # How many distinct people those links need: the per-person curve says
     # how many companies one person is attached to.
-    spread = _draw(rng, max(1, total_links), profile.per_person)
-    people_needed = 0
-    covered = 0
-    while covered < total_links:
-        covered += int(spread[people_needed % len(spread)])
-        people_needed += 1
+    spread = _draw(rng, total_links, profile.per_person)
+    people_needed = int(np.searchsorted(np.cumsum(spread), total_links)) + 1
 
-    first_names = streams.fast.draw("first_name", {}, people_needed, rng)
-    last_names = streams.fast.draw("last_name", {}, people_needed, rng)
-    middles = streams.fast.draw("first_name", {}, people_needed, rng)
-    has_parts = rng.random(people_needed) < profile.parts_share
-    has_middle = rng.random(people_needed) < 0.065  # NAME_MIDDLE on 1.5% of records
+    def names() -> pl.Series:
+        return pl.Series([name.upper() for name in streams.fast.draw("first_name", {}, people_needed, rng)])
 
-    people: list[dict[str, object]] = []
-    seats: list[str] = []
-    for n in range(people_needed):
-        person_id = f"per_{n}"
-        first, last = str(first_names[n]).upper(), str(last_names[n]).upper()
-        middle = str(middles[n]).upper() if has_middle[n] else None
-        people.append({
-            "id": person_id,
-            "name": " ".join(part for part in (first, middle, last) if part),
-            "first": first if has_parts[n] else None,
-            "middle": middle if has_parts[n] else None,
-            "last": last if has_parts[n] else None,
-        })
-        seats += [person_id] * int(spread[n % len(spread)])
+    first = names()
+    last = pl.Series([name.upper() for name in streams.fast.draw("last_name", {}, people_needed, rng)])
+    middle = names()
+    has_parts = pl.Series(rng.random(people_needed) < profile.parts_share)
+    has_middle = pl.Series(rng.random(people_needed) < 0.065)  # NAME_MIDDLE on 1.5% of records
+    people = pl.DataFrame({"first": first, "middle": middle.set(~has_middle, None), "last": last}).select(
+        ("per_" + pl.int_range(people_needed).cast(pl.String)).alias("id"),
+        pl.concat_str("first", "middle", "last", separator=" ", ignore_nulls=True).alias("name"),
+        *(pl.when(has_parts).then(pl.col(part)).alias(part) for part in ("first", "middle", "last")),
+    )
 
-    seats = seats[:total_links]
+    seats = np.repeat(np.arange(people_needed), spread[:people_needed])[:total_links]
     rng.shuffle(seats)
-    executive = rng.random(total_links) < profile.executive_share
-
-    links: list[dict[str, object]] = []
-    at = 0
-    for index, count in zip(chosen.tolist(), per_company.tolist(), strict=True):
-        company = company_ids[index]
-        for _ in range(count):
-            if at >= len(seats):
-                break
-            links.append({
-                "person": seats[at],
-                "company": company,
-                "role": "Executive" if executive[at] else "Contact",
-            })
-            at += 1
-
-    # A person nobody ended up attached to is not in the register at all.
-    seated = {link["person"] for link in links}
-    people = [person for person in people if person["id"] in seated]
+    executive = pl.Series(rng.random(total_links) < profile.executive_share)
+    links = pl.select(
+        person=people["id"].gather(seats),
+        company=company_ids.gather(np.repeat(chosen, per_company)),
+        role=pl.when(executive).then(pl.lit("Executive")).otherwise(pl.lit("Contact")),
+    )
     return people, links
 
 

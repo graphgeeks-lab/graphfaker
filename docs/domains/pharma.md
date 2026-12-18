@@ -55,7 +55,7 @@ This pack draws the biology first and the knowledge graph second, so the graph h
 | `TREATS` | Compound to Disease | `approved` (year) |
 | `MENTIONS_GENE`, `MENTIONS_DISEASE` | Publication to Gene, Disease | |
 
-The taxonomies are nodes as well as attributes: the attribute is for a table, the edge is for a graph algorithm. At `--scale 1.0` there are 20,000 genes, 1,500 pathways, 8,000 diseases, 100,000 compounds, about 4,500 trials and 880,000 publications, and about 2.3M relationships. It generates in about 13 seconds on a laptop. The default `0.02` is a 400-gene graph that is good for demos and tests.
+The taxonomies are nodes as well as attributes: the attribute is for a table, the edge is for a graph algorithm. At `--scale 1.0` there are 20,000 genes, 1,500 pathways, 8,000 diseases, 100,000 compounds, about 4,500 trials and 880,000 publications, and about 2.3M relationships. It generates in about 9 seconds on a laptop. The default `0.02` is a 400-gene graph that is good for demos and tests.
 
 **No attribute on any node or edge says what was planted.** There is no `is_driver` on a gene and no `causal` flag on an association.
 
@@ -167,6 +167,7 @@ Phase 2 success falls from 57% at `low` to 33% at `medium` and 26% at `high`. Mo
 | option | default | what it changes |
 |---|---|---|
 | `scale` | 0.02 | sizes; 1.0 is 20,000 genes |
+| `grow` | `everything` | what `scale` adds above 1.0: `everything`, or `evidence` about the same genes and diseases |
 | `hardness` | `medium` | the five dials below, as presets |
 | `areas` | 6 | therapeutic areas (up to 8) |
 | `genes_per_disease` | 5.0 | average causal genes per disease |
@@ -183,6 +184,43 @@ Phase 2 success falls from 57% at `low` to 33% at `medium` and 26% at `high`. Mo
 | `hype_ratio`: hype mechanisms per disease | 0 | 0.3 | 0.6 |
 | `evidence_blend`: how alike causal and artefact evidence looks | 0 | 0.5 | 0.85 |
 | `literature_trace`: hidden links with an uncurated paper | 0.5 | 0.25 | 0.1 |
+
+## Larger graphs
+
+At 1.0 the graph already has about as many genes as people do, so a larger `scale` adds genes that could not exist. What is far from its real size is the evidence:
+
+| | `scale=1.0` | real, as of December 2026 |
+|---|---:|---|
+| genes | 20,000 | 20,577 human protein-coding genes (NCBI Gene) |
+| pathways | 1,500 | 2,889 human pathways (Reactome) |
+| diseases | 8,000 | 23,214 human diseases (Mondo) |
+| compounds | 100,000 | 2,921,148 (ChEMBL 37) |
+| trials | 4,517 | 616,730 studies (ClinicalTrials.gov) |
+| publications | 878,245 | 41.6M records (PubMed) |
+
+`--grow evidence` stops genes, pathways and diseases at their size at 1.0, and lets `scale` add papers, compounds, trials, sites and sponsors. With the same seed, the genes, diseases, mechanisms and hidden associations are the same at 1.0, 3 and 10, so a method can be compared on the same truth with more evidence. Up to 1.0 it changes nothing.
+
+```bash
+graphfaker generate pharma --scale 10 --grow evidence --seed 1 --out ./kg
+```
+
+Measured at `medium`, seed 1 (AUC on hidden gene-disease links):
+
+| | 0.1 | 1.0 | 10, everything | 10, evidence |
+|---|---:|---:|---:|---:|
+| relationships | 0.2M | 2.3M | 22.8M | 21.2M |
+| genes | 2,000 | 20,000 | 200,000 | 20,000 |
+| true associations hidden | 53% | 55% | 55% | 55% |
+| observed associations that are causal | 61% | 60% | 60% | 60% |
+| `gene_popularity` | 0.61 | 0.63 | 0.64 | 0.63 |
+| `shared_pathways` | 0.67 | 0.67 | 0.68 | 0.67 |
+| `co_mentions` | 0.63 | 0.63 | 0.63 | 0.65 |
+| co-mentioned, unassociated pairs that are true | 9% | 10% | 9% | 2% |
+| hidden repurposing links | 1,049 | 13,090 | 1,020,964 | 119,398 |
+
+Gene-disease link prediction is about equally hard at every size. Two things are not constant. With `grow="evidence"`, more papers mean more accidental co-mentions, so a single co-mention is worth less. And repurposing links grow faster than the graph under `everything`: a driver gene is inherited by more subtypes as the disease tree grows, and one popular target can account for a quarter or more of the positives. They are not independent, so judge a repurposing score per target, and do not compare it across sizes.
+
+Repurposing is also easy at every size: about nine in ten of its positives are diseases the compound's target is already associated with, and looking that up scores 0.81 to 0.92.
 
 ## A query to start with
 
@@ -224,8 +262,8 @@ Every record carries `asserted_by` and its `source_key`. Pathways, publications,
 classes, therapeutic areas and trials stay single reference nodes.
 
 Each source numbers its own keys, so `GR:12` in the registry and `GDB0000012` in the genome
-snapshot are unrelated, as they would be in two real databases. Record ids and row order are
-shuffled as well, so neither says which entity a record is. A test holds both: resolving by
+snapshot are unrelated, as they would be in two real databases. Record ids, row order
+and the order of edges are shuffled as well, so none of them says which entity a record is. A test holds both: resolving by
 key numbers, ids or row positions alone does no better than chance.
 
 **What is planted** (`--mess low | medium | high`): renamed genes, alias symbols, aliases
@@ -259,9 +297,9 @@ the registry's aliases and the ontology's synonyms). At `--scale 0.02`, seed 42:
 | baseline | gene F1 | disease F1 | compound F1 | paths recovered (medium) | false paths (medium) | paths recovered (high) | false paths (high) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `none` | 0 | 0 | 0 | **0%** | 0 | **0%** | 0 |
-| `exact` | 0.62 | 0.32 | 0.74 | 69% | 1 | 60% | 344 |
-| `normalized` | 0.62 | 0.80 | 0.94 | 69% | 1 | 60% | 344 |
-| `dictionary` | 0.94 | 0.89 | 0.94 | 99% | 393 | 98% | 406 |
+| `exact` | 0.64 | 0.31 | 0.74 | 69% | 1 | 60% | 344 |
+| `normalized` | 0.64 | 0.76 | 0.94 | 69% | 1 | 60% | 344 |
+| `dictionary` | 0.94 | 0.86 | 0.94 | 99% | 413 | 97% | 924 |
 | a perfect resolution | 1 | 1 | 1 | 100% | 1 | 98% | 438 |
 
 F1 is at `medium`. What it shows:
@@ -274,8 +312,8 @@ F1 is at `medium`. What it shows:
     its ceiling, not a finding.
 - **A dictionary recovers almost every path, and invents hundreds.** Which gene a colliding
   alias lands on depends on which the lookup reads first, so the false paths move with the
-  registry's row order (821 at `high` when rows ran in canonical order, 406 shuffled). The
-  count is a property of a first-come lookup, not a fixed number.
+  registry's row order and with which aliases the miner wrote (406, 821 and 924 at `high` in
+  three versions of this generator). The count is a property of a first-come lookup, not a fixed number.
   - Aliases that collide with another gene's symbol merge two genes.
   - Every path through the merged node is then claimed for both.
   - This is the trade-off a curated lookup makes, and an agent querying the graph can't see

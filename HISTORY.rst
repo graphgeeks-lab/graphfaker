@@ -2,15 +2,14 @@
 History
 =======
 
-1.8.0 (unreleased)
+1.8.0 (2026-12-17)
 ------------------
 
 **Banks no longer give their fraud away.** A blind test found traces of how the bank was built that
 only planted data had, so a detector could find the fraud without learning laundering:
 
 * Planted transactions were the last rows of every file. Each file is now in time order. The
-  coordination and supply chain packs had the same fault and the same fix; their data is
-  otherwise unchanged.
+  coordination and supply chain packs had the same fault and the same fix.
 * Only fraud opened accounts during the period. Now 1% of open accounts a month do.
 * Only fraud shared a phone or an address, and nearly every device with four or more customers was
   a ring's. Now 12% of customers live in a household with one address, some with one phone or
@@ -56,6 +55,54 @@ in a 90-million-transaction bank, which nothing honest could produce.
 
 **Changed:** a coordination graph from a given seed differs from 1.7.0's in those links. Organic links,
 events, nodes and truth are the same, apart from row order.
+
+**The pharma graph no longer gives its hidden links away by row order.** Papers behind the hidden
+gene-disease links sat in one block of ``MENTIONS_GENE`` and ``MENTIONS_DISEASE``, so the order of the
+rows gave away about a quarter of them. Both tables are now sorted by paper id. Link prediction results
+from a method that could see row order should be run again.
+
+* No trial starts after the graph's ``last_year``.
+* A compound and disease appear once in ``truth/links``, not twice with two labels of negative.
+* In ``pharma-sources``, edges are shuffled. They were in one order across sources, which helped to
+  line the records up.
+
+**Larger pharma graphs.** ``grow="evidence"`` (``--grow evidence``) stops genes, pathways and diseases at
+their full-scale size, which is already about the number of genes people have, and lets ``scale`` add papers,
+compounds, trials, sites and sponsors about them. The default is unchanged. Generation is about a
+third faster at ``scale=1.0``.
+
+**Changed:** for a given seed, the rows of the two mention tables are in a new order, some trials start
+earlier, and ``pharma-sources`` draws different mess. The biology and the other ``pharma`` tables are the same.
+
+**Large supply chains: 46 million edges in 30 to 44 seconds**, against 75 to 77, on a busy laptop, and 474
+million (``scale=10``, the largest the pack allows) in about eight minutes and 4 GB.
+
+* ``graphfaker generate supply_chain --low-memory`` and ``supply_chain.generate_to(directory, ...)``
+  write straight to disk, as for fraud, and ``generate fraud`` takes ``--low-memory`` too. The files
+  are the same.
+* Events are drawn and sorted as numbers. This changes nothing: eight networks were compared with the
+  code before it, every column of every table.
+* **Changed:** ``engine.people.attach`` takes a series of ids and returns two tables instead of lists
+  of dicts. Code that calls it directly needs updating.
+
+**Supply chains no longer give their patterns away by how they were built.**
+
+* ``reference`` kept the number an event was drawn with. It pointed at an unrelated event, and a
+  planted one read ``evt_p12``. It is now the ``event_id`` of the order or shipment it follows.
+* At ``medium`` and ``high``, a member lost up to 90% of its shipments and invoices and none of its
+  orders, so shipments per order found nearly every one. As much ordinary business now goes as the
+  pattern adds, whole orders at a time.
+* Planted orders and movements happened at night, and those outside the period were moved to its
+  first or last second. They now keep office hours, and what falls outside is left out, as it is
+  for ordinary events.
+* Some planted orders had no contract behind them, or were for a part the plant does not use.
+* Some new suppliers traded before they were on the books.
+* Two networks from one seed could differ in their identifiers if the program had other categorical
+  data in memory.
+
+**Changed:** a supply chain from a given seed differs from 1.7.0's, in its references and around its
+patterns. The nodes, contracts and other structure are the same, except when some phantom suppliers
+are put on the books.
 
 1.7.0 (2026-12-15)
 ------------------

@@ -16,7 +16,7 @@ import pytest
 from graphfaker.backends.tables import SOURCE, TARGET
 from graphfaker.domains.supply_chain import evaluate, generate, hardness_report, realism_report
 from graphfaker.domains.supply_chain.config import CATALOG, DECOY_TWIN, SupplyChainConfig
-from graphfaker.domains.supply_chain.hardness import supplier_features
+from graphfaker.domains.supply_chain.hardness import auc, supplier_features
 from graphfaker.domains.supply_chain.process import (
     DELIVERS,
     INTERCOMPANY,
@@ -223,30 +223,34 @@ def test_realism_report_describes_the_ordinary_traffic(run):
     assert report["suppliers_per_plant"] > 1
 
 
-def test_a_pattern_displaces_ordinary_business_rather_than_adding_to_it(runs):
+def test_a_pattern_displaces_as_much_ordinary_business_as_it_adds(monkeypatch):
     """Camouflage, in this pack, is displacement.
 
-    A company running a scheme does it instead of part of its ordinary
-    work, so its total volume stays where it was. Without this a member's
-    event count is its usual volume plus the pattern's, and total volume is
-    a detector nothing can defeat. At ``low`` nothing is displaced, which is
-    what makes ``low`` easy.
+    A company running a scheme does it instead of part of its ordinary work, so its total volume
+    stays where it was. Nothing moves at ``low``. Displacement used to take nine tenths of a
+    member's shipments and invoices and none of its orders, which no ordinary supplier looks like.
     """
-    counts = {}
-    for hardness, run in runs.items():
-        members = set(
-            run.truth["suppliers"].filter(pl.col("is_fraud"))["supplier_id"].to_list()
-        )
-        features = supplier_features(run)
-        inside = features.filter(pl.col("supplier_id").is_in(list(members)))
-        outside = features.filter(
-            ~pl.col("supplier_id").is_in(list(members)) & (pl.col("event_count") > 0)
-        )
-        counts[hardness] = inside["event_count"].mean() / max(outside["event_count"].mean(), 1.0)
-    assert counts["high"] < counts["low"], (
-        f"members are {counts['high']:.2f}x their peers at high and "
-        f"{counts['low']:.2f}x at low; displacement is not working"
-    )
+    def traffic(hardness, limit):
+        monkeypatch.setitem(generate.__globals__, "MAX_DISPLACEMENT", limit)
+        run = generate(scale=SCALE, seed=5, hardness=hardness, patterns=dict.fromkeys(CATALOG.injected, 20))
+        return run, sum(run.tables.edges[c].height for c in (ORDERS, SHIPS, INVOICES, INTERCOMPANY))
+
+    removed = {}
+    for hardness in ("low", "high"):
+        run, kept = traffic(hardness, 0.9)
+        removed[hardness] = (traffic(hardness, 0.0)[1] - kept) / run.truth["events"].height
+    assert removed["low"] == 0
+    assert 0.6 < removed["high"] < 1.4, removed
+
+
+def test_a_member_ships_and_bills_what_it_is_ordered():
+    """At ``medium`` and ``high`` shipments per order alone found nearly every member."""
+    run = generate(scale=0.03, seed=1, hardness="high")
+    features = supplier_features(run).filter(pl.col("order_count") > 0)
+    member = features["supplier_id"].is_in(run.truth["suppliers"]["supplier_id"].implode())
+    for column in ("shipment_count", "invoice_count"):
+        ratio = (features[column] / features["order_count"]).to_numpy()
+        assert 0.35 < auc(ratio[member.to_numpy()], ratio[~member.to_numpy()]) < 0.65, column
 
 
 def test_invoices_without_shipments_happen_legitimately(run):

@@ -415,7 +415,8 @@ def association_edges(
     if len(causal_rows) and len(other_rows):
         swap = other_rows[rng.random(len(other_rows)) < blend]
         lam[swap] = lam[rng.choice(causal_rows, size=len(swap))]
-    evidence_count = np.minimum(1 + rng.poisson(lam), 300)
+    growth = config.literature_growth
+    evidence_count = np.minimum(1 + rng.poisson(lam * growth), int(300 * growth))
     span = config.last_year - config.first_year
     first = config.first_year + np.floor(span * rng.beta(2.5, 1.2, size=n)).astype(np.int64)
 
@@ -446,6 +447,13 @@ def association_edges(
 # ------------------------------------------------------------------ literature
 
 
+def _unique_pairs(pairs: np.ndarray, n: int) -> np.ndarray:
+    """``np.unique(pairs, axis=0)`` for a second column below ``n``, as one sort of integers."""
+    keys = np.sort(pairs[:, 0] * n + pairs[:, 1])
+    keys = keys[np.r_[True, keys[1:] != keys[:-1]]]
+    return np.stack([keys // n, keys % n], axis=1)
+
+
 def literature(
     rng: np.random.Generator,
     config: PharmaConfig,
@@ -470,6 +478,7 @@ def literature(
 
     counts = observed["evidence_count"].to_numpy()
     start = observed["first_reported"].to_numpy()
+    growth = config.literature_growth
     total = int(counts.sum())
     paper = np.arange(total)
     pubs_gene.append(np.stack([paper, np.repeat(observed["gene"].to_numpy(), counts)], axis=1))
@@ -480,7 +489,7 @@ def literature(
 
     if hidden.height:
         traced = rng.random(hidden.height) < config.profile.literature_trace
-        k = np.where(traced, 1 + rng.poisson(0.6, size=hidden.height), 0)
+        k = np.where(traced, 1 + rng.poisson(0.6 * growth, size=hidden.height), 0)
         n = int(k.sum())
         paper = at + np.arange(n)
         pubs_gene.append(np.stack([paper, np.repeat(hidden["gene"].to_numpy(), k)], axis=1))
@@ -491,7 +500,7 @@ def literature(
     # Reviews of a disease's biology: the disease and a few genes from its
     # module pathways, causal or not. This is why co-mention alone cannot
     # tell a driver from its pathway neighbours.
-    n_rev = 3 * len(bio.modules)
+    n_rev = int(3 * len(bio.modules) * growth)
     reviewed = rng.choice(len(bio.prevalence), size=n_rev, p=bio.prevalence / bio.prevalence.sum())
     rev_gene_rows = []
     for i, d in enumerate(reviewed.tolist()):
@@ -506,7 +515,7 @@ def literature(
     years.append(config.first_year + np.floor((config.last_year - config.first_year + 1) * rng.beta(3, 1.2, size=n_rev)).astype(np.int64))
     at += n_rev
 
-    n_bg = 2 * len(bio.study)
+    n_bg = int(2 * len(bio.study) * growth)
     per = 1 + rng.poisson(0.8, size=n_bg)
     paper = at + np.repeat(np.arange(n_bg), per)
     gw = bio.study / bio.study.sum()
@@ -531,10 +540,13 @@ def literature(
             "citations": np.floor(rng.lognormal(2.0, 1.3, size=at)).astype(np.int64),
         }
     )
-    pg = np.unique(np.concatenate(pubs_gene), axis=0)
-    pd_ = np.unique(np.concatenate(pubs_disease), axis=0)
+    pg, pd_ = np.concatenate(pubs_gene), np.concatenate(pubs_disease)
+    # Number first, then sort: rows left in the order papers were drawn put the papers behind
+    # hidden links in one block, right after those behind the observed ones.
+    pg[:, 0], pd_[:, 0] = relabel[pg[:, 0]], relabel[pd_[:, 0]]
+    pg, pd_ = _unique_pairs(pg, len(bio.study)), _unique_pairs(pd_, len(bio.prevalence))
     gene_ids = genes[ID].to_numpy()
     disease_ids = diseases[ID].to_numpy()
-    mentions_gene = pl.DataFrame({SOURCE: pub_ids[relabel[pg[:, 0]]], TARGET: gene_ids[pg[:, 1]]})
-    mentions_disease = pl.DataFrame({SOURCE: pub_ids[relabel[pd_[:, 0]]], TARGET: disease_ids[pd_[:, 1]]})
+    mentions_gene = pl.DataFrame({SOURCE: pub_ids[pg[:, 0]], TARGET: gene_ids[pg[:, 1]]})
+    mentions_disease = pl.DataFrame({SOURCE: pub_ids[pd_[:, 0]], TARGET: disease_ids[pd_[:, 1]]})
     return publications, mentions_gene, mentions_disease

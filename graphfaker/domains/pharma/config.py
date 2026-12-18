@@ -120,6 +120,10 @@ class PharmaConfig(BaseModel):
 
     scale: float = Field(default=0.02, gt=0.0, le=10.0)
     hardness: Hardness = "medium"
+    #: What ``scale`` adds above 1.0. ``everything`` adds genes past the number people have.
+    #: ``evidence`` stops genes, pathways and diseases at 1.0 and adds only what is known and
+    #: done about them: papers, compounds, trials, sites and sponsors. Same thing up to 1.0.
+    grow: Literal["everything", "evidence"] = "everything"
     #: Therapeutic areas (latent groups). Diseases, pathways and trial sites
     #: belong to one; a disease's mechanism is drawn from its area's pathways.
     areas: int = Field(default=6, ge=1, le=len(AREAS))
@@ -144,19 +148,28 @@ class PharmaConfig(BaseModel):
     def _count(self, base: int, key: str) -> int:
         return max(FLOORS[key], int(base * self.scale))
 
+    def _biology(self, base: int, key: str) -> int:
+        """A count that ``grow="evidence"`` stops at its size at scale 1.0."""
+        return min(base, self._count(base, key)) if self.grow == "evidence" else self._count(base, key)
+
+    @property
+    def literature_growth(self) -> float:
+        """Papers on each gene and disease, relative to the usual number."""
+        return max(1.0, self.scale) if self.grow == "evidence" else 1.0
+
     @property
     def num_genes(self) -> int:
-        return self._count(BASE_GENES, "genes")
+        return self._biology(BASE_GENES, "genes")
 
     @property
     def num_pathways(self) -> int:
         # Every area needs pathways of its own, or its diseases have no
         # mechanism to draw from.
-        return max(2 * self.areas, self._count(BASE_PATHWAYS, "pathways"))
+        return max(2 * self.areas, self._biology(BASE_PATHWAYS, "pathways"))
 
     @property
     def num_diseases(self) -> int:
-        return max(2 * self.areas, self._count(BASE_DISEASES, "diseases"))
+        return max(2 * self.areas, self._biology(BASE_DISEASES, "diseases"))
 
     @property
     def num_compounds(self) -> int:

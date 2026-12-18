@@ -410,6 +410,10 @@ def generate(
     workers: int = typer.Option(1, help="Processes for node sampling. Does not change the result."),
     sink: str = typer.Option("parquet", help="parquet | neo4j | neo4j-admin | ladybug | duckdb | pyg | senzing | gen-fraud-graph."),
     blind: bool = typer.Option(False, "--blind", help="Keep the ground truth out of the database sink (it is still written to truth/ on disk)."),
+    low_memory: bool = typer.Option(
+        False, "--low-memory",
+        help="Write straight to disk instead of building the graph in memory first. The same files, for graphs that do not fit. Parquet only, for the fraud and supply_chain domains.",
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="No progress logging; warnings and errors only."),
     coverage: bool = typer.Option(False, "--coverage", help="Print what the dataset contains: shapes, roles, regimes, segments, decoy twins."),
     force: bool = typer.Option(False, "--force", help="Replace a dataset already in --out. Without it, a write that would leave an earlier run's tables behind is refused."),
@@ -426,6 +430,8 @@ def generate(
     if schema is not None:
         if domain is not None:
             raise typer.BadParameter("give either a domain name or --schema, not both")
+        if low_memory:
+            raise typer.BadParameter("--low-memory applies to domains, not to --schema runs")
         if extra:
             raise typer.BadParameter(f"a schema file takes no domain options ({' '.join(extra)}); edit the file instead")
         from graphfaker.engine.run import DEFAULT_SHARD_SIZE
@@ -449,8 +455,23 @@ def generate(
         pack = get(domain)
     except KeyError as exc:
         raise typer.BadParameter(str(exc)) from exc
+    if low_memory:
+        if pack.generate_to is None:
+            raise typer.BadParameter(f"{domain} has no --low-memory mode")
+        if sink != "parquet" or coverage:
+            raise typer.BadParameter("--low-memory writes Parquet only, and no report; load the files into a database afterwards")
     try:
+        if low_memory:
+            manifest = pack.run_to(out, seed=seed, workers=workers, force=force, **_parse_options(extra))
+            if as_json:
+                _dump(manifest.model_dump())
+            else:
+                typer.echo(f"wrote {sum(manifest.node_counts.values()):,} nodes and {sum(manifest.edge_counts.values()):,} edges to {out}")
+            return
         run = pack.run(seed=seed, workers=workers, **_parse_options(extra))
+    except FileExistsError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
     except ValidationError as exc:
         problems = "; ".join(f"--{'.'.join(str(p) for p in e['loc']).replace('_', '-')}: {e['msg']}" for e in exc.errors())
         raise typer.BadParameter(f"{problems}. Run `graphfaker domains` to see the options.") from exc

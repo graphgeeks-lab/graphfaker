@@ -42,6 +42,31 @@ Adding customers changes nothing but the size. Making them busier changes what y
 
 In every one of these banks, each row was checked: ids are complete and unique, files are in time order, every planted transaction is present and touches an account in its pattern, and no account transacts before it opens.
 
+### The supply chain pack
+
+Same machine, seed 1, one worker, `medium`. Other programs were using most of the processor, so these are upper bounds.
+
+| scale | edges | 1.7.0, in memory | 1.8, in memory | 1.8, `--low-memory`, writing included |
+|---|---|---|---|---|
+| 0.1 | 4.6M | 6 to 7 s, 1.3 GB | 3 to 4 s, 1.0 GB | 5 to 6 s, 0.6 GB |
+| 0.5 | 22.9M | 35 s, 3.3 GB | 13 to 14 s, 3.5 GB | 19 to 20 s, 0.8 GB |
+| 1.0 | 45.9M | 75 to 77 s, 6.1 GB | 30 to 44 s, 6.3 GB | 37 to 40 s, 1.2 GB |
+| 10 | 474M | does not fit | does not fit | 440 s, 485 s, 4.0 GB |
+
+The peak in memory is the finished tables, which is why only `--low-memory` lowers it. An event waits as 37 bytes, so scale 10 needs about 19 GB of disk while it runs, for 8 GB of files. What is left is mostly names and addresses, which follow the 5 million customers.
+
+| | 4.7M edges | 47M | 474M |
+|---|---|---|---|
+| orders to a repeat supplier | 99.9% | 99.9% | 99.9% |
+| orders per contracted supplier, inequality (Gini) | 0.442 | 0.441 | 0.448 |
+| deliveries per customer (Gini) | 0.719 | 0.715 | 0.715 |
+| weekend orders | 5.9% | 6.0% | 5.9% |
+| median order | 7,038 | 7,171 | 7,071 |
+| shipments per order | 0.845 | 0.843 | 0.843 |
+| suppliers per kiting ring | 5.32 | 5.72 | 5.79 |
+
+In all three each row was checked: event ids are complete and in time order, every reference is to an earlier event between the same two companies, every order, shipment and invoice has a contract, every planted event is present and belongs to its pattern's members, and no supplier trades before it is on the books.
+
 ### A billion
 
 On AWS, 100 million accounts and 1,005,723,708 transactions took 18 minutes 24 seconds and 43 GB with 16 vCPUs (21 minutes with 8). Every row passed the same checks, and detectors score the same on it as on banks of 1 and 10 million accounts, with intervals about ten times narrower than at 1 million. The [benchmark](https://github.com/graphgeeks-lab/graphfaker/blob/main/benchmarks/billion/README.md) has the method, the one comparison of 28 that missed its limit, and what it does not show.

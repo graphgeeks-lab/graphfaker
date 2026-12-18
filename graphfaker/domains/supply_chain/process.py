@@ -22,23 +22,23 @@ What that means in practice:
   the region's cost index, with noise, so the amount on an invoice is a
   statement about what was bought rather than a free number.
 
-Events are produced a block of contracts at a time so the arrays in flight
-stay the same size whatever the scale, which is what lets a full-size network
-generate without holding every event at once.
+Events are drawn as numbers, :data:`EVENT` records, a block of orders at a time
+so the arrays in flight stay the same size whatever the scale. Nothing is
+written out as text here: the assembly does that last, a few days at a time.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import numpy as np
 import polars as pl
 
 from graphfaker.backends.tables import ID, SOURCE, TARGET
 from graphfaker.domains.supply_chain.config import SupplyChainConfig
-from graphfaker.engine.process import blocks as engine_blocks
-from graphfaker.engine.process import channel_counts
+from graphfaker.engine.events import cumulative_weights, weighted_positions
+from graphfaker.engine.process import blocks, channel_counts
 from graphfaker.engine.process import day_weights as engine_day_weights
 from graphfaker.engine.process import timestamps as engine_timestamps
 from graphfaker.schema.process import (
@@ -60,6 +60,26 @@ CHANNELS = (ORDERS, SHIPS, INVOICES, INTERCOMPANY, DELIVERS)
 
 #: Columns every event channel carries, in this order.
 EVENT_COLUMNS = (SOURCE, TARGET, "event_id", "timestamp", "amount", "quantity", "reference", "scheduled")
+
+#: The node table each channel's source and target are rows of.
+ENDS = {
+    ORDERS: ("Plant", "Supplier"),
+    SHIPS: ("Supplier", "Plant"),
+    INVOICES: ("Supplier", "Plant"),
+    INTERCOMPANY: ("Supplier", "Supplier"),
+    DELIVERS: ("Warehouse", "Customer"),
+}
+
+#: One event as numbers. ``source`` and ``target`` are rows of the tables in :data:`ENDS`,
+#: ``stamp`` is microseconds since 1970 and ``product`` is what an order is for. ``made`` is the
+#: number of the order an order, shipment or invoice belongs to, which is how one refers to
+#: another. A planted event has ``-1 - k`` there instead, ``k`` counting planted events.
+EVENT = np.dtype(
+    [
+        ("stamp", "<i8"), ("amount", "<f8"), ("quantity", "<i4"), ("source", "<i4"), ("target", "<i4"),
+        ("product", "<i4"), ("made", "<i4"), ("scheduled", "?"),
+    ]
+)
 
 #: Share of the event budget that is purchase orders. Each order produces a
 #: shipment (sometimes two, when a delivery is partial) and an invoice, so
@@ -121,8 +141,8 @@ TIMING = TimingModel(
     quarter_end=QuarterEndBoost(factor=QUARTER_END_BOOST, days=QUARTER_END_DAYS),
 )
 
-#: Rows per block of events. The arrays in flight are a few hundred megabytes
-#: at any scale, the same approach the fraud pack uses.
+#: Orders per block. The arrays in flight are a few hundred megabytes at any
+#: scale, the same approach the fraud pack uses.
 BLOCK_EVENTS = 2_000_000
 
 #: The whole legitimate process as one declaration. Three channels take a
@@ -178,14 +198,18 @@ class Population:
             else np.full(self.n_suppliers, self.period_start - np.timedelta64(365 * 86_400, "s"))
         )
 
-        # Region parameters, indexed by the region each entity belongs to.
-        self.region_delay = _region_param(tables, "delay_bias")
-        self.region_cost = _region_param(tables, "cost_index", default=1.0)
+        # Region parameters, as each supplier has them.
+        delay = _region_param(tables, "delay_bias")
+        cost = _region_param(tables, "cost_index", default=1.0)
+        regions = self.supplier_region.tolist()
+        self.supplier_delay = np.array([delay.get(region, 0.0) for region in regions], dtype=np.float64)
+        self.supplier_cost = np.array([cost.get(region, 1.0) for region in regions], dtype=np.float64)
 
     def index(self, label: str, ids: pl.Series) -> np.ndarray:
         """Positions of ``ids`` in ``label``'s table."""
-        lookup = {value: i for i, value in enumerate(self.ids[label].to_list())}
-        return np.fromiter((lookup[v] for v in ids.to_list()), dtype=np.int64, count=len(ids))
+        known = self.ids[label]
+        rows = pl.DataFrame({"id": known, "at": np.arange(len(known))})
+        return pl.DataFrame({"id": ids}).join(rows, on="id", how="left", maintain_order="left")["at"].to_numpy()
 
 
 def _region_param(tables: dict[str, pl.DataFrame], param: str, default: float = 0.0) -> dict[int, float]:
@@ -252,32 +276,53 @@ def _stamps(rng: np.random.Generator, pop: Population, weights: np.ndarray, size
     return engine_timestamps(rng, TIMING, pop.period_start, weights, size)
 
 
-def _frame(
-    source: pl.Series,
-    target: pl.Series,
-    event_ids: list[str],
+def as_events(
     stamps: np.ndarray,
+    source: np.ndarray,
+    target: np.ndarray,
     amount: np.ndarray,
     quantity: np.ndarray,
-    reference: list[str] | pl.Series,
-    scheduled: np.ndarray,
-) -> pl.DataFrame:
-    return pl.DataFrame(
-        {
-            SOURCE: source,
-            TARGET: target,
-            "event_id": event_ids,
-            "timestamp": stamps.astype("datetime64[us]"),
-            "amount": np.round(amount, 2),
-            "quantity": quantity.astype(np.int64),
-            "reference": reference,
-            "scheduled": scheduled,
-        }
-    )
+    *,
+    product: np.ndarray | int = 0,
+    made: np.ndarray | int = 0,
+    scheduled: np.ndarray | bool = False,
+) -> np.ndarray:
+    events = np.empty(len(stamps), dtype=EVENT)
+    events["stamp"] = stamps.astype("datetime64[us]").view(np.int64)
+    events["amount"] = np.round(amount, 2)
+    events["quantity"] = quantity
+    events["source"] = source
+    events["target"] = target
+    events["product"] = product
+    events["made"] = made
+    events["scheduled"] = scheduled
+    return events
 
 
-#: Kept as a name the pack already uses; the ranges come from the engine.
-_blocks = engine_blocks
+def event_counts(budget: int) -> dict[str, int]:
+    """How the declaration divides the budget. Orders get at least one even at a
+    scale where the share truncates to nothing, so a tiny run still has a
+    procurement half."""
+    return channel_counts(PROCESS, budget, at_least_one=(ORDERS,))
+
+
+def expected_events(
+    pop: Population, contracts: Contracts, structure: dict[str, pl.DataFrame], budget: int
+) -> np.ndarray:
+    """About how many ordinary events each supplier is in over the period."""
+    counts = event_counts(budget)
+    out = np.zeros(pop.n_suppliers)
+    if contracts.size:
+        often = 1.0 / contracts.schedule
+        share = SCHEDULED_SHARE * often / often.sum() + (1.0 - SCHEDULED_SHARE) / contracts.size
+        # An order, its shipment and its invoice.
+        out += 3 * counts[ORDERS] * np.bincount(contracts.supplier, share, pop.n_suppliers)
+    subcontracts = structure.get("SUBCONTRACTS")
+    if subcontracts is not None and subcontracts.height:
+        for end in (SOURCE, TARGET):
+            degree = np.bincount(pop.index("Supplier", subcontracts[end]), minlength=pop.n_suppliers)
+            out += counts[INTERCOMPANY] * degree / subcontracts.height
+    return out
 
 
 def legitimate_events(
@@ -286,80 +331,26 @@ def legitimate_events(
     contracts: Contracts,
     structure: dict[str, pl.DataFrame],
     budget: int,
-    *,
-    finish: Callable[[pl.DataFrame], pl.DataFrame] | None = None,
-    as_parts: bool = False,
-) -> dict[str, pl.DataFrame] | dict[str, list[pl.DataFrame]]:
-    """Every legitimate event, per channel, within ``budget``.
+    emit: Callable[[str, np.ndarray], None],
+) -> None:
+    """Every legitimate event within ``budget``, handed to ``emit(channel, events)`` as drawn.
 
-    ``finish`` is applied to each part as it is produced, which is how the
-    patterns strip the ordinary activity of the entities they recruit without
-    the whole channel ever existing twice.
+    ``emit`` is where the patterns strip the ordinary activity of the entities
+    they recruit. It may draw from ``rng``, so the order of the calls is part
+    of what a seed reproduces.
     """
-    parts: dict[str, list[pl.DataFrame]] = {channel: [] for channel in CHANNELS}
     weights = day_weights(pop)
-    counter = _Counter()
+    counts = event_counts(budget)
+    if contracts.size:
+        cycle_weight = 1.0 / contracts.schedule.astype(np.float64)
+        by_cycle = cumulative_weights(cycle_weight / cycle_weight.sum())
+        for start, stop in blocks(counts[ORDERS], PROCESS.block_events):
+            for channel, events in _order_block(rng, pop, contracts, weights, by_cycle, start, stop):
+                emit(channel, events)
 
-    # The declaration divides the budget. Orders get at least one even at a
-    # scale where the share truncates to nothing, so a tiny run still has a
-    # procurement half.
-    counts = channel_counts(PROCESS, budget, at_least_one=(ORDERS,))
-
-    for start, stop in _blocks(counts[ORDERS], PROCESS.block_events):
-        block = _order_block(rng, pop, contracts, weights, stop - start, counter)
-        for channel, frame in block.items():
-            kept = finish(frame) if finish is not None else frame
-            if kept.height:
-                parts[channel].append(kept)
-
-    deliveries = _delivery_block(rng, pop, structure, weights, counts[DELIVERS], counter)
-    if deliveries is not None:
-        kept = finish(deliveries) if finish is not None else deliveries
-        if kept.height:
-            parts[DELIVERS].append(kept)
-
-    moves = _intercompany_block(rng, pop, structure, weights, counts[INTERCOMPANY], counter)
-    if moves is not None:
-        kept = finish(moves) if finish is not None else moves
-        if kept.height:
-            parts[INTERCOMPANY].append(kept)
-
-    if as_parts:
-        return parts
-    return {
-        channel: pl.concat(frames, rechunk=False) if frames else _empty()
-        for channel, frames in parts.items()
-    }
-
-
-def _empty() -> pl.DataFrame:
-    return _frame(
-        pl.Series([], dtype=pl.String),
-        pl.Series([], dtype=pl.String),
-        [],
-        np.array([], dtype="datetime64[s]"),
-        np.array([], dtype=np.float64),
-        np.array([], dtype=np.int64),
-        [],
-        np.array([], dtype=bool),
-    )
-
-
-class _Counter:
-    """Event ids are unique across channels and assigned in generation order.
-
-    They are not the time order: that is what the ``tx_id`` equivalent in the
-    other packs carries, and here the assembly renumbers everything at the
-    end. Until then an id only has to be unique.
-    """
-
-    def __init__(self) -> None:
-        self.value = 0
-
-    def take(self, n: int) -> range:
-        start = self.value
-        self.value += n
-        return range(start, self.value)
+    for channel, made in ((DELIVERS, _deliveries), (INTERCOMPANY, _movements)):
+        for events in made(rng, pop, structure, weights, counts[channel]):
+            emit(channel, events)
 
 
 def _order_block(
@@ -367,26 +358,28 @@ def _order_block(
     pop: Population,
     contracts: Contracts,
     weights: np.ndarray,
-    size: int,
-    counter: _Counter,
-) -> dict[str, pl.DataFrame]:
-    """One block of orders, and the shipments and invoices they cause.
+    by_cycle: np.ndarray,
+    first: int,
+    last: int,
+) -> list[tuple[str, np.ndarray]]:
+    """Orders ``first`` to ``last``, and the shipments and invoices they cause.
 
     The three are produced together because they are one story: an order is
     placed, goods arrive against it late or on time, and an invoice follows
     the goods. Keeping them together is what makes an invoice with no
     shipment behind it a thing that can be looked for.
     """
-    if contracts.size == 0 or size <= 0:
-        return {}
+    size = last - first
     # Which contract each order belongs to. Scheduled orders are spread over
     # the contracts that have a short cycle, ad hoc ones over all of them.
     scheduled_count = int(size * SCHEDULED_SHARE)
-    cycle_weight = 1.0 / contracts.schedule.astype(np.float64)
-    scheduled_contract = rng.choice(contracts.size, size=scheduled_count, p=cycle_weight / cycle_weight.sum())
-    adhoc_contract = rng.integers(0, contracts.size, size=size - scheduled_count)
-    contract = np.concatenate([scheduled_contract, adhoc_contract])
-    scheduled = np.concatenate([np.ones(scheduled_count, bool), np.zeros(size - scheduled_count, bool)])
+    contract = np.concatenate(
+        [
+            weighted_positions(rng, by_cycle, scheduled_count),
+            rng.integers(0, contracts.size, size=size - scheduled_count),
+        ]
+    )
+    scheduled = np.arange(size) < scheduled_count
 
     # Scheduled orders land on the contract's cycle; ad hoc ones follow the
     # calendar's own rhythm.
@@ -394,8 +387,9 @@ def _order_block(
     cycle = contracts.schedule[contract]
     on_cycle = (offsets // cycle) * cycle + rng.integers(0, 2, size=size)
     day = np.where(scheduled, np.clip(on_cycle, 0, pop.period_days - 1), rng.choice(len(weights), size=size, p=weights))
-    seconds = (8 * 3600 + rng.integers(0, 10 * 3600, size=size)).astype(np.int64)
-    order_ts = pop.period_start + (day.astype(np.int64) * 86_400 + seconds).astype("timedelta64[s]")
+    seconds = 8 * 3600 + rng.integers(0, 10 * 3600, size=size)
+    order_ts = pop.period_start + (day * 86_400 + seconds).astype("timedelta64[s]")
+    del offsets, cycle, on_cycle, day, seconds
 
     supplier = contracts.supplier[contract]
     plant = contracts.plant[contract]
@@ -404,8 +398,7 @@ def _order_block(
         1, np.rint(contracts.quantity[contract] * rng.lognormal(0.0, 0.35, size=size))
     ).astype(np.int64)
     unit_cost = pop.product_cost[product] if pop.n_products else np.ones(size)
-    cost_index = np.array([pop.region_cost.get(int(r), 1.0) for r in pop.supplier_region[supplier]])
-    amount = quantity * unit_cost * contracts.price_index[contract] * cost_index
+    amount = quantity * unit_cost * contracts.price_index[contract] * pop.supplier_cost[supplier]
     rounded = rng.random(size) < ROUND_PRICING_RATE
     amount = np.where(
         rounded,
@@ -413,112 +406,93 @@ def _order_block(
         amount,
     )
 
-    order_ids = [f"evt_{i}" for i in counter.take(size)]
-    orders = _frame(
-        pop.ids["Plant"].gather(plant),
-        pop.ids["Supplier"].gather(supplier),
-        order_ids,
-        order_ts,
-        amount,
-        quantity,
-        pop.ids["Product"].gather(product) if pop.n_products else [""] * size,
-        scheduled,
-    )
-
     # Shipments: the contract promises a lead time and the lane delivers
     # around it, worse where the region is exposed. A late shipment is late
     # against its own promise.
-    delay_bias = np.array([pop.region_delay.get(int(r), 0.0) for r in pop.supplier_region[supplier]])
     punctuality = pop.supplier_on_time[supplier]
     lead = contracts.lead_days[contract] * rng.lognormal(
-        mean=0.05 + delay_bias * 0.2 + (1.0 - punctuality) * 0.6, sigma=0.35, size=size
+        mean=0.05 + pop.supplier_delay[supplier] * 0.2 + (1.0 - punctuality) * 0.6, sigma=0.35, size=size
     )
     lead = np.clip(lead, 1.0, 365.0)
     ship_ts = order_ts + (lead * 86_400).astype(np.int64).astype("timedelta64[s]")
+    del unit_cost, punctuality, lead, contract
 
     # Some deliveries arrive in two parts, which is ordinary and is also what
     # a split pattern looks like if you only count rows.
     partial = rng.random(size) < PARTIAL_DELIVERY_RATE
     ship_quantity = np.where(partial, np.maximum(1, quantity // 2), quantity)
-    ship_ids = [f"evt_{i}" for i in counter.take(size)]
-    ships = _frame(
-        pop.ids["Supplier"].gather(supplier),
-        pop.ids["Plant"].gather(plant),
-        ship_ids,
-        ship_ts,
-        amount * (ship_quantity / np.maximum(quantity, 1)),
-        ship_quantity,
-        order_ids,
-        scheduled,
-    )
 
     # Invoices follow the goods, a few days behind.
     invoice_ts = ship_ts + (rng.integers(1, 6, size=size) * 86_400).astype("timedelta64[s]")
-    invoice_ids = [f"evt_{i}" for i in counter.take(size)]
     # An invoice bills what was agreed, so a negotiated round figure stays
     # round all the way through. Anything else would make roundness on an
     # invoice mean fraud by construction.
     invoice_amount = np.where(rounded, amount, amount * rng.normal(1.0, 0.01, size=size).clip(0.95, 1.05))
-    invoices = _frame(
-        pop.ids["Supplier"].gather(supplier),
-        pop.ids["Plant"].gather(plant),
-        invoice_ids,
-        invoice_ts,
-        invoice_amount,
-        quantity,
-        ship_ids,
-        scheduled,
-    )
 
     # Not every order produces both a shipment and an invoice inside the
     # window, which is what keeps "invoice with no shipment" a weak signal.
     billed = rng.random(size) >= UNBILLED_SHIPMENT_RATE
     shipped = rng.random(size) >= SERVICE_INVOICE_RATE
-    return {
-        ORDERS: orders.filter(order_ts <= pop.period_end),
-        SHIPS: ships.filter((ship_ts <= pop.period_end) & shipped),
-        INVOICES: invoices.filter((invoice_ts <= pop.period_end) & billed),
-    }
+    made = np.arange(first, last)
+
+    def kept(which: np.ndarray, stamps: np.ndarray, money: np.ndarray, units: np.ndarray) -> np.ndarray:
+        at = np.flatnonzero((stamps <= pop.period_end) & which)
+        return as_events(
+            stamps[at], supplier[at], plant[at], money[at], units[at], made=made[at], scheduled=scheduled[at]
+        )
+
+    return [
+        (ORDERS, as_events(order_ts, plant, supplier, amount, quantity, product=product, made=made, scheduled=scheduled)),
+        (SHIPS, kept(shipped, ship_ts, amount * (ship_quantity / np.maximum(quantity, 1)), ship_quantity)),
+        (INVOICES, kept(billed, invoice_ts, invoice_amount, quantity)),
+    ]
 
 
-def _delivery_block(
+def _column(draw: Callable[[int], np.ndarray], size: int, dtype: str) -> np.ndarray:
+    """``draw(size)`` kept as ``dtype``, drawn a block at a time.
+
+    A generator gives the same numbers however many calls they are asked for
+    in, so this only saves the memory of the wide ones.
+    """
+    out = np.empty(size, dtype=dtype)
+    for first, last in blocks(size, PROCESS.block_events):
+        out[first:last] = draw(last - first)
+    return out
+
+
+def _deliveries(
     rng: np.random.Generator,
     pop: Population,
     structure: dict[str, pl.DataFrame],
     weights: np.ndarray,
     size: int,
-    counter: _Counter,
-) -> pl.DataFrame | None:
+) -> Iterator[np.ndarray]:
     """Outbound deliveries, warehouse to customer, in proportion to spend."""
     serves = structure.get("SERVES")
     if serves is None or serves.height == 0 or size <= 0:
-        return None
+        return
     spend = pop.customer_spend
-    probability = spend / spend.sum() if spend.sum() else None
-    chosen = rng.choice(serves.height, size=size, p=probability if probability is not None and len(probability) == serves.height else None)
+    if spend.sum() and len(spend) == serves.height:
+        by_spend = cumulative_weights(spend / spend.sum())
+        chosen = _column(lambda n: weighted_positions(rng, by_spend, n), size, "i4")
+    else:
+        chosen = _column(lambda n: rng.integers(0, serves.height, size=n), size, "i4")
     stamps = _stamps(rng, pop, weights, size)
-    units = np.maximum(1, np.rint(rng.lognormal(2.4, 0.9, size=size))).astype(np.int64)
-    amount = units * rng.lognormal(3.0, 0.6, size=size)
-    return _frame(
-        serves[SOURCE].gather(chosen),
-        serves[TARGET].gather(chosen),
-        [f"evt_{i}" for i in counter.take(size)],
-        stamps,
-        amount,
-        units,
-        [""] * size,
-        np.zeros(size, bool),
-    )
+    units = _column(lambda n: np.maximum(1, np.rint(rng.lognormal(2.4, 0.9, size=n))), size, "i4")
+    price = _column(lambda n: rng.lognormal(3.0, 0.6, size=n), size, "f8")
+    source, target = pop.index("Warehouse", serves[SOURCE]), pop.index("Customer", serves[TARGET])
+    for first, last in blocks(size, PROCESS.block_events):
+        part = slice(first, last)
+        yield as_events(stamps[part], source[chosen[part]], target[chosen[part]], units[part] * price[part], units[part])
 
 
-def _intercompany_block(
+def _movements(
     rng: np.random.Generator,
     pop: Population,
     structure: dict[str, pl.DataFrame],
     weights: np.ndarray,
     size: int,
-    counter: _Counter,
-) -> pl.DataFrame | None:
+) -> Iterator[np.ndarray]:
     """Movements between suppliers that subcontract to each other.
 
     Rare, legitimate, and the reason a loop of goods between related parties
@@ -526,29 +500,28 @@ def _intercompany_block(
     """
     subcontracts = structure.get("SUBCONTRACTS")
     if subcontracts is None or subcontracts.height == 0 or size <= 0:
-        return None
-    chosen = rng.integers(0, subcontracts.height, size=size)
+        return
+    chosen = _column(lambda n: rng.integers(0, subcontracts.height, size=n), size, "i4")
     stamps = _stamps(rng, pop, weights, size)
-    quantity = np.maximum(1, np.rint(rng.lognormal(3.6, 1.0, size=size))).astype(np.int64)
-    amount = quantity * rng.lognormal(3.2, 0.7, size=size)
+    quantity = _column(lambda n: np.maximum(1, np.rint(rng.lognormal(3.6, 1.0, size=n))), size, "i4")
+    price = _column(lambda n: rng.lognormal(3.2, 0.7, size=n), size, "f8")
     # Goods go down the chain and returns, rework and rebalancing come back
     # up it, so a pair of related companies ships both ways. Without this,
     # any movement against the subcontracting direction would be proof of
     # something, and a circle of goods would be found by looking for one
     # reversed edge rather than by finding the circle.
-    upstream = rng.random(size) < REVERSE_MOVEMENT_RATE
-    source = np.where(upstream, subcontracts[TARGET].gather(chosen).to_numpy(), subcontracts[SOURCE].gather(chosen).to_numpy())
-    target = np.where(upstream, subcontracts[SOURCE].gather(chosen).to_numpy(), subcontracts[TARGET].gather(chosen).to_numpy())
-    return _frame(
-        pl.Series(SOURCE, source),
-        pl.Series(TARGET, target),
-        [f"evt_{i}" for i in counter.take(size)],
-        stamps,
-        amount,
-        quantity,
-        [""] * size,
-        np.zeros(size, bool),
-    )
+    upstream = _column(lambda n: rng.random(n) < REVERSE_MOVEMENT_RATE, size, "?")
+    buyer, seller = pop.index("Supplier", subcontracts[SOURCE]), pop.index("Supplier", subcontracts[TARGET])
+    for first, last in blocks(size, PROCESS.block_events):
+        part = slice(first, last)
+        up, pair = upstream[part], chosen[part]
+        yield as_events(
+            stamps[part],
+            np.where(up, seller[pair], buyer[pair]),
+            np.where(up, buyer[pair], seller[pair]),
+            quantity[part] * price[part],
+            quantity[part],
+        )
 
 
 def to_date(value: np.datetime64) -> dt.date:

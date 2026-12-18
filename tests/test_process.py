@@ -352,12 +352,16 @@ def test_the_packs_declare_their_timing_and_still_produce_the_same_bytes():
     moved onto their shared device instead of adding it to their own. Checked when it moved: every
     node, event and truth table is identical, ``FOLLOWS`` holds the same links with new dates on the
     planted ones, and ``USES`` is identical except for the sockpuppets' rows.
+
+    The supply chain digest moved when references began to name the event they follow, and planted
+    events and displaced business stopped being recognisable. The move to drawing events as numbers,
+    made just before, changed nothing: eight networks matched column for column.
     """
     from graphfaker.domains import get
     from graphfaker.engine.run import fingerprint
 
     assert fingerprint(get("fraud").run(scale=0.004, seed=42)) == "fdcca00b08e9f27d"
-    assert fingerprint(get("supply_chain").run(scale=0.004, seed=42)) == "f60024d3d08e4dbc"
+    assert fingerprint(get("supply_chain").run(scale=0.004, seed=42)) == "80e48b568ee3d8c4"
     assert fingerprint(get("coordination").run(scale=0.0006, seed=5)) == "f8ef0994ff7474ae"
 
 

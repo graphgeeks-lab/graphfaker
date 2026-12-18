@@ -16,7 +16,7 @@ import polars as pl
 from graphfaker.backends.tables import ID, GraphTables, ParquetAppender, write_parquet
 from graphfaker.domains.fraud import entities, process, typologies
 from graphfaker.domains.fraud.config import FraudConfig
-from graphfaker.engine.events import DAY_US, EVENT, THREADS, EventStore, in_order
+from graphfaker.engine.events import DAY_US, EVENT, ROWS_IN_FLIGHT, THREADS, EventStore, in_order, joined
 from graphfaker.engine.run import GraphRun, Manifest, clear_stale_tables
 from graphfaker.engine.sampling import DEFAULT_SHARD_SIZE
 from graphfaker.engine.seeding import Streams
@@ -28,9 +28,6 @@ TRANSACTIONS_PER_PATTERN = 18
 TX_COLUMNS = ["source", "target", "tx_id", "timestamp", "amount", "memo", "recurring"]
 #: Where each channel's money lands.
 TARGETS = {process.PAYS: "merchant", process.TRANSFERS: "account", process.WIRES: "counterparty"}
-#: Transactions written out as text at once. It bounds how many days are in flight, and with them
-#: the memory: a row is about 200 bytes while it is being sorted and written out.
-ROWS_IN_FLIGHT = 16_000_000
 
 
 def generate(
@@ -59,7 +56,7 @@ def generate(
         for channel, frame in day.items():
             parts[channel].append(frame)
     del bank.store  # the same events as numbers
-    edges = {**links, **{channel: _joined(frames) for channel, frames in parts.items()}}
+    edges = {**links, **{channel: joined(frames) if frames else _no_transactions() for channel, frames in parts.items()}}
     truth = bank.truth()
     manifest = bank.manifest({k: f.height for k, f in nodes.items()}, {k: f.height for k, f in edges.items()})
     return GraphRun(schema=bank.schema, tables=GraphTables(nodes=nodes, edges=edges), manifest=manifest, truth=truth)
@@ -273,16 +270,8 @@ class _Bank:
         memos = pl.Series(self.memos, dtype=pl.String)
 
         def day_tables(day: int) -> dict[str, pl.DataFrame]:
-            blocks = {channel: self.store.day(channel, day) for channel in process.CHANNELS}
-            # Ties in time keep channel order, then the order they were made in.
-            order = np.argsort(np.concatenate([block["stamp"] for block in blocks.values()]), kind="stable")
-            out, first = {}, 0
-            for channel, block in blocks.items():
-                if not len(block):
-                    continue
-                at = np.flatnonzero((order >= first) & (order < first + len(block)))
-                rows = order[at] - first
-                first += len(block)
+            out = {}
+            for channel, block, rows, at in self.store.in_time_order(day, process.CHANNELS):
                 numbers = before[day] + at
                 if channel in self.planted:
                     # The planted events were filed last, so they are the last rows of the block.
@@ -290,7 +279,6 @@ class _Bank:
                     number_of = np.empty(len(block), dtype=np.int64)
                     number_of[rows] = numbers
                     self.numbers[channel][self.planted[channel][1][lo:hi]] = number_of[len(block) - (hi - lo) :]
-                block = block[rows]
                 out[channel] = pl.DataFrame(
                     {
                         "source": self.pop.ids("account", block["source"]),
@@ -346,15 +334,8 @@ class _Bank:
 # ------------------------------------------------------------------ helpers
 
 
-def _joined(frames: list[pl.DataFrame]) -> pl.DataFrame:
-    """The frames as one, a column at a time, so the second copy in memory is one column."""
-    if not frames:
-        return pl.DataFrame({c: [] for c in TX_COLUMNS})
-    columns = pl.concat(frames, rechunk=False).get_columns()
-    frames.clear()
-    for i in range(len(columns)):
-        columns[i] = columns[i].rechunk()
-    return pl.DataFrame(columns)
+def _no_transactions() -> pl.DataFrame:
+    return pl.DataFrame({c: [] for c in TX_COLUMNS})
 
 
 def _first_planted(injection: typologies.Injection) -> dict[str, np.datetime64]:

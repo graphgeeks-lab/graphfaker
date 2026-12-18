@@ -42,6 +42,7 @@ register(
         name="fraud",
         summary="A bank: customers, accounts, merchants, devices; transactions; labelled laundering typologies.",
         generate=fraud.generate,
+        generate_to=fraud.generate_to,
         options=fraud.FraudConfig,
         process=fraud.process.PROCESS,
         patterns=fraud.config.CATALOG,
@@ -63,6 +64,7 @@ register(
             "legitimate structures that imitate them."
         ),
         generate=supply_chain.generate,
+        generate_to=supply_chain.generate_to,
         options=supply_chain.SupplyChainConfig,
         process=supply_chain.process.PROCESS,
         patterns=supply_chain.config.CATALOG,

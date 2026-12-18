@@ -141,7 +141,11 @@ def address_index(frame: pl.DataFrame) -> np.ndarray:
     if not parts:
         return np.arange(frame.height, dtype=np.int64)
     key = frame.select(pl.concat_str(parts, separator="|", ignore_nulls=True).alias("k"))["k"]
-    return key.cast(pl.Categorical).to_physical().to_numpy().astype(np.int64)
+    # Not a Categorical: its codes are shared by the whole process, so they would depend on
+    # what else is in memory.
+    known = key.unique(maintain_order=True)
+    rows = pl.DataFrame({"k": known, "at": np.arange(len(known), dtype=np.int64)})
+    return pl.DataFrame({"k": key}).join(rows, on="k", how="left", maintain_order="left")["at"].to_numpy()
 
 
 def _present(rng: np.random.Generator, size: int, rate: float) -> np.ndarray:
@@ -201,8 +205,7 @@ def _second_line(rng: np.random.Generator, frame: pl.DataFrame, rate: float) -> 
 
 def _slug(name: str) -> str:
     """A company name as it would appear in a domain or a profile URL."""
-    bare = stem(str(name)).lower()
-    return "".join(c for c in bare if c.isalnum() or c == " ").strip().replace(" ", "-")[:40] or "company"
+    return stem(str(name)).lower().replace(" ", "-")[:40] or "company"  # a stem is letters, digits and spaces
 
 
 def _pick(rng: np.random.Generator, options: tuple[tuple[str, float], ...], size: int) -> np.ndarray:
@@ -225,9 +228,10 @@ def linkedin_urls(names: list[str]) -> list[str]:
 def _triples(rng: np.random.Generator, size: int, groups: int) -> np.ndarray:
     """``groups`` dash-separated triples from the Placekey alphabet."""
     letters = np.array(list(PLACEKEY_ALPHABET))
-    picked = letters[rng.integers(0, len(letters), size=(size, groups * 3))]
-    joined = ["".join(row) for row in picked]
-    return np.array(["-".join(s[i : i + 3] for i in range(0, len(s), 3)) for s in joined])
+    width = groups * 4 - 1
+    written = np.full((size, width), "-")
+    written[:, [i for i in range(width) if i % 4 != 3]] = letters[rng.integers(0, len(letters), size=(size, groups * 3))]
+    return written.view(f"<U{width}").ravel()
 
 
 def placekeys(rng: np.random.Generator, places: np.ndarray, what_rate: float = 0.3) -> list[str]:

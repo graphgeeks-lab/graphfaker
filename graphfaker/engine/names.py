@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import collections
 import re
+import sys
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -167,21 +168,22 @@ def _stems(streams: Streams, count: int, profile: NameProfile) -> list[str]:
     # The distinctive token of a place, because "New Lisafurt" as one
     # component makes a two-component stem four words long and the measured
     # stem is two or three.
-    words = [w.upper().split()[-1] for w in streams.fast.draw("city", {}, pool, rng)]
+    # Interned, because there are twenty thousand different ones and ten million
+    # rows of them at full size.
+    words = [sys.intern(w.upper().split()[-1]) for w in streams.fast.draw("city", {}, pool, rng)]
     lengths, sizes = _choose(rng, profile.stem_words, count)
     picks = rng.integers(0, pool, size=(count, 6))
+
+    surnames = [sys.intern(surname.upper().split()[-1]) for surname in surnames]
 
     seen: set[str] = set()
     out: list[str] = []
     extra = 0
-    for row in range(count):
-        size = int(sizes[int(lengths[row])])
-        parts = [str(surnames[int(picks[row, 0])]).upper().split()[-1]]
-        for slot in range(1, size):
-            source = words if slot % 2 else surnames
-            parts.append(str(source[int(picks[row, slot])]).upper().split()[-1])
+    for length, row in zip(lengths.tolist(), picks):
+        size, pick = sizes[length], row.tolist()
+        parts = [(words if slot % 2 else surnames)[pick[slot]] for slot in range(size)]
         if size > 2:
-            parts[-1] = INDUSTRY_WORDS[int(picks[row, 5]) % len(INDUSTRY_WORDS)]
+            parts[-1] = INDUSTRY_WORDS[pick[5] % len(INDUSTRY_WORDS)]
         candidate = " ".join(parts)
         while candidate in seen:
             # Another word rather than another throw of the dice: at 200,000

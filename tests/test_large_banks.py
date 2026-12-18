@@ -61,6 +61,19 @@ def test_weighted_positions_are_what_choice_draws():
     assert a.random() == b.random()
 
 
+@pytest.mark.parametrize("size", [1, 3, 40])
+def test_weighted_distinct_is_what_choice_draws_without_replacement(size):
+    """Sizes up to most of the pool, so that picks repeat and have to be drawn again."""
+    weights = np.random.default_rng(0).lognormal(0, 2, size=50)
+    weights[7] = 0.0
+    p = weights / weights.sum()
+    a, b = np.random.default_rng(1), np.random.default_rng(1)
+    for _ in range(200):
+        ours = events.weighted_distinct(a, events.cumulative_weights(p), weights, size)
+        assert np.array_equal(ours, b.choice(50, size=size, replace=False, p=p))
+    assert a.random() == b.random()
+
+
 @pytest.mark.parametrize("on_disk", [False, True])
 def test_the_store_keeps_every_event_in_the_order_it_came(on_disk, tmp_path):
     start = np.datetime64("2024-01-01")

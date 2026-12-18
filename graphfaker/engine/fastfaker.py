@@ -30,6 +30,8 @@ import datetime as dt
 import re
 import uuid
 from collections import OrderedDict
+from collections.abc import Iterable
+from itertools import repeat
 from typing import Any
 
 import numpy as np
@@ -197,7 +199,7 @@ class FastFaker:
         it, fill placeholders, and put the rows back in order."""
         patterns, weights = formats
         chosen = rng.choice(len(patterns), size=n, p=weights)
-        out: list[str | None] = [None] * n
+        out = np.empty(n, dtype=object)
         for which in np.unique(chosen).tolist():
             rows = np.flatnonzero(chosen == which)
             pattern = patterns[which]
@@ -208,19 +210,15 @@ class FastFaker:
             if columns:
                 # placeholders live in the literal parts, never in a name,
                 # so fill them there, where every row shares the template
-                filled = [self._fill([literal] * len(rows), rng) if any(c in literal for c in _PLACEHOLDERS) else None for literal in literals]
-                rendered = []
-                for row in range(len(rows)):
-                    parts = [filled[0][row] if filled[0] else literals[0]]
-                    for k, column in enumerate(columns):
-                        parts.append(column[row])
-                        parts.append(filled[k + 1][row] if filled[k + 1] else literals[k + 1])
-                    rendered.append("".join(parts))
+                filled = [
+                    self._fill([literal] * len(rows), rng) if any(c in literal for c in _PLACEHOLDERS) else repeat(literal)
+                    for literal in literals
+                ]
+                rendered = _concatenated(filled, columns)
             else:
                 rendered = self._fill([pattern] * len(rows), rng)
-            for row, value in zip(rows.tolist(), rendered):
-                out[row] = value
-        return out  # type: ignore[return-value]
+            out[rows] = rendered
+        return out.tolist()
 
     @staticmethod
     def _fill(strings: list[str], rng: np.random.Generator) -> list[str]:
@@ -248,14 +246,7 @@ class FastFaker:
             pieces.append(template[last:j])
             last = j + 1
         pieces.append(template[last:])
-        out = []
-        for values in zip(*(column.tolist() for column in columns)):
-            parts = [pieces[0]]
-            for k, value in enumerate(values):
-                parts.append(value)
-                parts.append(pieces[k + 1])
-            out.append("".join(parts))
-        return out
+        return _concatenated([repeat(piece) for piece in pieces], [column.tolist() for column in columns])
 
     def _user_name(self, n: int, rng: np.random.Generator) -> list[str]:
         formats = self.formats("user_name")
@@ -289,6 +280,14 @@ class FastFaker:
         span = (REFERENCE_DATE - start).days
         offsets = rng.integers(0, span + 1, size=n)
         return [(start + dt.timedelta(days=int(d))).isoformat() for d in offsets.tolist()]
+
+
+def _concatenated(literals: list[Iterable[str]], columns: list[list[str]]) -> list[str]:
+    """A string per row: literal, value, literal, value, ..., literal."""
+    parts = [literals[0]]
+    for column, literal in zip(columns, literals[1:]):
+        parts += [column, literal]
+    return list(map("".join, zip(*parts)))
 
 
 def _change_year(date: dt.date, delta: int) -> dt.date:
