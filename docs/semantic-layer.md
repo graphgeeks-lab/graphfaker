@@ -121,6 +121,6 @@ The model is good at structure and unreliable about magnitude. In rough order of
 
 ## What this is not
 
-It is not a benchmark generator. A drafted schema produces a population with structure and no ground truth: there are no injected patterns, no labels and no answer key, because those come from a domain pack's catalogue and a pack is code. `graphfaker generate fraud` and `graphfaker generate supply_chain` are where the labelled datasets are.
+It is not a benchmark generator. A drafted schema produces a population with structure and no ground truth: there are no injected patterns, no labels and nothing to score against, because those come from a domain pack's catalogue and a pack is code. `graphfaker generate fraud` and `graphfaker generate supply_chain` are where the labelled datasets are.
 
 It is also not a replacement for reading the schema reference. The draft is a starting point that saves you the first hour, not a thing to generate from unread.

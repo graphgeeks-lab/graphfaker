@@ -120,7 +120,7 @@ IRIs are minted under `urn:graphfaker:pharma:`, a URN, so the export claims no w
 | `mechanisms` | mechanism | disease, kind (`causal` or `hype`), `is_causal`, pathways, genes and their `roles`, how many are observed |
 | `genes` | gene in a mechanism | `role` (`driver`, `modifier`, `hyped`), `is_causal`, `observed` |
 | `evidence` | `ASSOCIATED_WITH` edge from a mechanism | `evidence_id`, mechanism, kind, `is_causal`; noise edges are absent, so an edge not listed is not causal |
-| `links` | candidate link | the answer key for link prediction: `relation` (`ASSOCIATED_WITH` or `TREATS`), `source`, `target`, `label`, and `kind` (`hidden_driver`, `hidden_modifier`, `repurposing`, `random_negative`, `hard_negative`) |
+| `links` | candidate link | the ground truth for link prediction: `relation` (`ASSOCIATED_WITH` or `TREATS`), `source`, `target`, `label`, and `kind` (`hidden_driver`, `hidden_modifier`, `repurposing`, `random_negative`, `hard_negative`) |
 | `area` | therapeutic area | the latent parameters |
 
 `hard_negative` gene-disease pairs are genes from the disease's own module pathways that do not drive it: close in the graph and wrong in the biology. Hard repurposing negatives are diseases a compound's target is observed against only through noise or hype.
@@ -275,7 +275,7 @@ These are declared failure modes, not a measured error model. Synthetic corrupti
 to be far easier than real error, so use this to find out *whether* an app, a pipeline or an
 agent copes with each kind of mess, not to predict its accuracy in production.
 
-**The answer key** (`truth/`):
+**The ground truth** (`truth/`):
 - `crosswalk`: every record, the entity it stands for, how it was written and in which form;
   an ambiguous record has a row per entity;
 - `conflicts`: every wrong value, with the true one;

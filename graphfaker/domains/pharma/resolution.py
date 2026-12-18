@@ -60,7 +60,7 @@ def _pair_counts(groups: Counter) -> int:
 
 
 def evaluate_resolution(run: GraphRun, clusters: pl.DataFrame) -> dict:
-    """Score ``clusters`` (``record_id``, ``cluster``) against the run's answer key."""
+    """Score ``clusters`` (``record_id``, ``cluster``) against the run's ground truth."""
     cw = run.truth["crosswalk"]
     cluster_of = dict(zip(clusters["record_id"].to_list(), clusters["cluster"].to_list(), strict=True))
     ambiguous = set(cw.filter(pl.col("ambiguous"))["record_id"].to_list())

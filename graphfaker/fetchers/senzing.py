@@ -37,7 +37,7 @@ register through the same sinks:
 Two reasons to want it. A real register is the reference for what a
 generated one should look like, which is what ``benchmarks/realism/
 corporate.py`` measures. And it is a genuine entity resolution problem with
-no answer key, which is the gap a generated dataset fills: see
+no ground truth, which is the gap a generated dataset fills: see
 ``docs/domains/supply-chain.md`` and the corporate work in the plan.
 
 Reading is where the time goes at this size: of a pass over the national

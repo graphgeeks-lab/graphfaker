@@ -15,8 +15,8 @@ Three layers, drawn in order:
    written up against a disease they do not drive) look like mechanisms in
    every way the literature can show.
 
-The hidden links (true, unobserved) are the answer key for link prediction,
-and the observed edges' mechanism labels are the answer key for telling a
+The hidden links (true, unobserved) are the ground truth for link prediction,
+and the observed edges' mechanism labels are the ground truth for telling a
 causal association from an artefact.
 """
 

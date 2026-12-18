@@ -1,7 +1,7 @@
 """Assembly: run the stages in order and return a :class:`GraphRun`.
 
 Order is part of what a seed reproduces: entities, structure, mechanisms,
-observation, literature, pipeline, then the answer key.
+observation, literature, pipeline, then the ground truth.
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def generate(
         "MENTIONS_DISEASE": mentions_disease,
     }
 
-    # 6. The answer key.
+    # 6. The ground truth.
     key_rng = key_streams.rng
     truth = {
         "mechanisms": _mechanisms_frame(bio, observed, tables),

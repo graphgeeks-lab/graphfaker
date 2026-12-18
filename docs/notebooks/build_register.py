@@ -46,8 +46,8 @@ code = lambda s: cells.append(new_code_cell(s.strip()))
 md("""
 # A real register, and a generated one you can score
 
-Entity resolution has an awkward property: the datasets where it matters have no answer key, and the datasets with
-an answer key are usually too easy to be worth scoring on. This notebook works both halves. It measures a real
+Entity resolution has an awkward property: the datasets where it matters have no ground truth, and the datasets with
+ground truth are usually too easy to be worth scoring on. This notebook works both halves. It measures a real
 company register to find out what the problem actually looks like, generates a dataset with that shape and a known
 answer, and runs the same resolver against both.
 
@@ -287,7 +287,7 @@ md("""
 ## 6. Hand it to something else
 
 Scoring a resolver in this notebook is one use. The other is handing the dataset to a resolver that is not this one,
-which is what `--sink senzing` is for: records in the format Senzing takes, and the answer key in a second file.
+which is what `--sink senzing` is for: records in the format Senzing takes, and the ground truth in a second file.
 
 ```bash
 graphfaker generate supply_chain --scale 0.01 --seed 11 --out ./chain --sink senzing
@@ -393,7 +393,7 @@ RETURN person, boards ORDER BY boards DESC LIMIT 5
 md("""
 ## 7. The same resolver on a real register
 
-Everything above had an answer key. This section does not, which is the point of running it: the output is a shape,
+Everything above had ground truth. This section does not, which is the point of running it: the output is a shape,
 not a score, and no amount of looking at it tells you how much was missed.
 
 Set `GRAPHFAKER_REGISTER` to a Senzing-format register and re-run. A single JSONL file works, and so does a

@@ -61,7 +61,7 @@ def test_the_records_never_contain_the_answer(export):
     assert report.entities.name == "entities.parquet"
 
 
-def test_the_answer_key_says_which_records_are_one_company(export):
+def test_the_ground_truth_says_which_records_are_one_company(export):
     report, out = export
     frame = pl.read_parquet(out / "entities.parquet")
     assert set(frame.columns) == {"record_id", "entity_id", "node_type"}

@@ -1,6 +1,6 @@
 # Entity resolution datasets in Senzing format
 
-Entity resolution has no public benchmark worth the name, and the reason is the data. The datasets where resolution matters are company registers, and a register has no answer key: nobody has labelled which of its rows are the same company. The datasets that do carry labels are usually clean enough that resolving them is free. So a resolver's score is either unmeasurable or uninteresting.
+Entity resolution has no public benchmark worth the name, and the reason is the data. The datasets where resolution matters are company registers, and a register has no ground truth: nobody has labelled which of its rows are the same company. The datasets that do carry labels are usually clean enough that resolving them is free. So a resolver's score is either unmeasurable or uninteresting.
 
 GraphFaker writes the other thing: records in the format Senzing takes, where the same company appears several times under several spellings and at addresses it shares with other companies, plus a separate file saying which records belong together.
 
@@ -50,7 +50,7 @@ Every hard part here was measured on a real register rather than invented, and t
 - **Names vary across a company's records.** LLC and `L.L.C`, with the comma and without, sometimes with no legal form at all, at the rates a register writes them: LLC 53.9%, INC 20.5%, nothing 11.9%, `L.L.C` 2.6%. Half of all names put a comma before the suffix.
 - **Addresses are shared between companies.** The curve comes from a register where the median address holds one organisation and the busiest holds 99,522. That is the registered agent, and it is why address is not a blocking key.
 - **A company's own records are mostly at different addresses.** A branch being somewhere else is the reason a register holds a record for it, so requiring two records to agree on an address loses most of them.
-- **Two different companies share a name about 1% of the time** once the legal form is stripped, which a register does at 1.02% and 1.37% in the two places it was measured. Some near-matches really are different companies, and the answer key knows which.
+- **Two different companies share a name about 1% of the time** once the legal form is stripped, which a register does at 1.02% and 1.37% in the two places it was measured. Some near-matches really are different companies, and the ground truth knows which.
 - **Identifiers are mostly missing.** A company record carries a latitude two thirds of the time, a postcode just under that, a website one time in seven and an LEI once in sixteen hundred, so almost every pair has at most one or two attributes in common and which ones is close to arbitrary. That is the reason entity resolution is hard, and a dataset where every column is filled turns it into a lookup. Two companies at one door do share coordinates and a Placekey `where`, because they are the same door, so geo is no more of a blocking key than the address is.
 
 Scored with `graphfaker.resolve` on a dataset of 4,409 records for 2,207 companies:
@@ -181,7 +181,7 @@ cst_1994-2   PETERSON PAULFURT GROUP INCORPORATED    BRANCH_OF         07992 Jay
 cst_1994-1   PETERSON PAULFURT GROUP, INCORPORATED   HEADQUARTERS_OF   9603 Kimberly Motorway
 ```
 
-Seven records, seven spellings of one name, seven addresses. That is one company, and the answer key says so; nothing in the records does.
+Seven records, seven spellings of one name, seven addresses. That is one company, and the ground truth says so; nothing in the records does.
 
 **6. The trap, counted.** Pairs of records at the same address that are *not* the same company.
 

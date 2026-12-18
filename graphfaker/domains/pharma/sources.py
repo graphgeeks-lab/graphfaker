@@ -38,12 +38,12 @@ reference data, not the subject of resolution.
 alias symbols, aliases that collide with another gene's symbol, disease synonyms and
 inverted names, compound code-name formats and INNs, company and site name variants,
 renamed sponsors, missing values, conflicting values and rare typos. Every one is in the
-answer key. They are declared failure modes, not a measured error model: synthetic
+ground truth. They are declared failure modes, not a measured error model: synthetic
 corruption is known to be far easier than real error (see ``graphfaker.corpus``), so use
 this to find out *whether* an app or a matcher copes with each kind of mess, not to predict
 its production accuracy.
 
-**The answer key** (``truth/``):
+**The ground truth** (``truth/``):
 
 * ``crosswalk``: every source record, the canonical entity it stands for, how it was
   written and in which form (``current``, ``previous``, ``alias``, ``synonym``, ``variant``,
@@ -53,7 +53,7 @@ its production accuracy.
 * ``entities``: the canonical entities.
 * ``canonical_edges``: the clean graph's edges between resolvable entities, to score what a
   resolution recovers.
-* ``links``: the pharma pack's link-prediction answer key, in canonical ids.
+* ``links``: the pharma pack's link-prediction ground truth, in canonical ids.
 
 The clean graph itself is ``graphfaker generate pharma`` with the same seed and options.
 """
@@ -455,7 +455,7 @@ def generate_sources(
     workers: int = 1,
     **overrides,
 ) -> GraphRun:
-    """The pharma knowledge graph as seven unresolved sources, with the answer key."""
+    """The pharma knowledge graph as seven unresolved sources, with the ground truth."""
     config = PharmaSourcesConfig(**{**(config.model_dump() if config else {}), **overrides})
     mess = config.mess_profile
     clean = generate_clean(PharmaConfig(**config.model_dump(exclude={"mess"})), seed=seed, workers=workers)

@@ -42,4 +42,4 @@ One latent factor, `community`, drives both attributes and structure: each commu
 
 ## Ground truth
 
-`run.truth["community"]` holds each community's parameters, and every node carries its `community`. That is the answer key for community-detection benchmarks.
+`run.truth["community"]` holds each community's parameters, and every node carries its `community`. That is the ground truth for community-detection benchmarks.

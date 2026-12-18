@@ -1,4 +1,4 @@
-"""The multi-source pharma graph: planted mess, an honest answer key, a fair evaluator."""
+"""The multi-source pharma graph: planted mess, honest ground truth, a fair evaluator."""
 
 from __future__ import annotations
 

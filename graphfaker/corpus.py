@@ -107,7 +107,7 @@ class Document:
 
 @dataclass
 class Corpus:
-    """Documents plus the answer key describing them."""
+    """Documents plus the ground truth describing them."""
 
     entities: list[Entity]
     relations: list[Relation]
@@ -177,7 +177,7 @@ class Corpus:
         }
 
     def gold(self) -> dict[str, Any]:
-        """The answer key as a plain dict."""
+        """The ground truth as a plain dict."""
         return {
             "seed": self.seed,
             "expected_entity_count": self.expected_entity_count,
@@ -554,7 +554,7 @@ def generate_corpus(
         )
 
     # Any entity the random walk never reached gets its own document, so the
-    # answer key never contains an entity the text does not mention.
+    # ground truth never contains an entity the text does not mention.
     unmentioned = [e for e in entities if e.id not in mentioned_once]
     for offset, entity in enumerate(unmentioned):
         documents.append(
