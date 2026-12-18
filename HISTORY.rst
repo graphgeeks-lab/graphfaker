@@ -2,7 +2,7 @@
 History
 =======
 
-1.9.0 (unreleased)
+1.9.0 (2026-12-18)
 ------------------
 
 **Fraud accounts no longer go quiet in a busy bank, except at ``low``.** A pattern account that is not
