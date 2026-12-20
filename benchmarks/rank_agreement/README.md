@@ -40,3 +40,10 @@ Round 2:
 - `literature_r2.json`: the literature rival, published orderings that map onto our arms
   (Weber et al. 2019 for Elliptic, Egressy et al. 2024 for AMLworld), with sources and the
   claims left out and why. Sealed into round 2's predictions with `--literature`.
+
+Post-hoc checks, run after round 2 against the sealed predictions:
+
+- `tail_check/`: AMLworld HI-Small and LI-Small without their last days, when nearly every transaction is laundering.
+- `leak_checks/`: the round-2 worlds rerun with two traces removed that only planted data carried (opening dates,
+  and the recurring flag on lookalike salaries). `leak_checks/README.md` has each reading rule and result, and
+  `leak_checks/score.py` rescores them.
