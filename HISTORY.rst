@@ -2,6 +2,15 @@
 History
 =======
 
+Unreleased
+----------
+
+**Collusion rings, an opt-in fraud pattern.** ``collusion_rings`` (rings per 10,000 accounts, default 0) adds
+tight rings of the least active accounts, most pairs of which pay each other, and honest "friend circles" of
+the same shape at the level's decoy ratio. It adds a shape no existing typology made: fraud that shows in
+how closely a group's members know each other rather than in amounts or counts. Rings are drawn after every
+other pattern, so at 0 every bank is byte-for-byte what 1.9.0 makes.
+
 1.9.0 (2026-12-18)
 ------------------
 
