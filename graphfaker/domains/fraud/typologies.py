@@ -21,6 +21,7 @@ creates; the truth tables are built from those records.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from itertools import count
 from typing import Any
@@ -52,6 +53,12 @@ from graphfaker.engine.injection import Pattern as BasePattern
 
 #: Shapes that have a legitimate twin, named by the decoy that imitates each.
 DECOY_TYPOLOGIES = tuple(CATALOG.twins[name] for name in CATALOG.decoys)
+
+#: Collusion rings sit outside the catalog so that adding them changes nothing else in a bank
+#: (see ``FraudConfig.collusion_rings``): their span, and the share of eligible accounts quiet
+#: enough to be recruited into one.
+RING_SPAN_DAYS = 30.0
+QUIET_SHARE = 0.30
 
 
 @dataclass
@@ -197,6 +204,13 @@ class TypologyContext(InjectionContext):
         self.claim(chosen)
         return np.array(chosen, dtype=np.int64)
 
+    @functools.cached_property
+    def quiet(self) -> np.ndarray:
+        """The least active eligible accounts (``QUIET_SHARE`` of them), which collusion rings and
+        friend circles recruit from."""
+        weight = self.pop.account_weight[self.eligible]
+        return self.eligible[weight <= np.quantile(weight, QUIET_SHARE)]
+
     def size(self, lo: int, hi: int, floor: int = 3) -> int:
         """A pattern size in ``[lo, hi]`` scaled down by hardness, never
         below ``floor``."""
@@ -217,7 +231,8 @@ class TypologyContext(InjectionContext):
     # --------------------------------------------------------------- timing
 
     def span_seconds(self, typology: str) -> int:
-        days = self.catalog.span_days(typology) * self.profile.timing_spread_days
+        base = RING_SPAN_DAYS if typology == "collusion_ring" else self.catalog.span_days(typology)
+        days = base * self.profile.timing_spread_days
         days = min(days, self.pop.period_days - 1)
         return max(3_600, int(days * 86_400))
 
@@ -536,7 +551,47 @@ def synthetic_identity(ctx: TypologyContext, pattern: Pattern) -> None:
         ctx.tx(TRANSFERS, acc, collector, received * float(ctx.rng.uniform(0.85, 0.98)), last + np.timedelta64(delay, "s"), pattern)
 
 
+def _dense(ctx: TypologyContext, members: np.ndarray, start: np.datetime64, span: int) -> list[tuple[int, int]]:
+    """Transfers between most pairs of ``members``: each pair with probability 0.7, one to three times, in a
+    random direction. A dense, closed group is what a ring looks like from the graph."""
+    pairs = []
+    for i in range(len(members)):
+        for j in range(i + 1, len(members)):
+            if ctx.rng.random() < 0.7:
+                for _ in range(int(ctx.rng.integers(1, 4))):
+                    a, b = int(members[i]), int(members[j])
+                    pairs.append((a, b) if ctx.rng.random() < 0.5 else (b, a))
+    return pairs
+
+
+def collusion_ring(ctx: TypologyContext, pattern: Pattern) -> None:
+    """A tight ring of quiet accounts moving money among themselves: online gambling rings, collusive
+    sellers, crews cashing out together. The signature is the shape (members who know each other and
+    almost nobody else) and round stakes."""
+    k = ctx.size(6, 12, floor=4)
+    members = ctx.pick(k, pool=ctx.quiet)
+    for m in members:
+        pattern.roles[int(m)] = "member"
+    start, span = ctx.window("collusion_ring")
+    pairs = _dense(ctx, members, start, span)
+    for (src, dst), ts in zip(pairs, ctx.steps(start, span, len(pairs), ordered=False)):
+        ctx.tx(TRANSFERS, src, dst, ctx.amount(ctx.round_amount(100, 3_000, 50), TRANSFERS, src), ts, pattern)
+
+
 # ----------------------------------------------------------------- decoys
+
+
+def friend_circle(ctx: TypologyContext, pattern: Pattern) -> None:
+    """Honest twin of a collusion ring: a few quiet people who split bills and pay each other back."""
+    k = int(ctx.rng.integers(5, 11))
+    members = ctx.pick(k, pool=ctx.quiet)
+    for m in members:
+        pattern.roles[int(m)] = "friend"
+    start, span = ctx.window("collusion_ring")
+    pairs = _dense(ctx, members, start, span)
+    for (src, dst), ts in zip(pairs, ctx.steps(start, span, len(pairs), ordered=False)):
+        ctx.tx(TRANSFERS, src, dst, ctx.legit_amount(TRANSFERS, src) * 0.5, ts, pattern)
+
 
 
 def decoy_fan_out(ctx: TypologyContext, pattern: Pattern) -> None:
@@ -625,6 +680,19 @@ def inject(
         make,
         round_robin_decoys(CATALOG, round(config.profile.decoy_ratio * config.num_patterns)),
     )
+    rings = config.num_collusion_rings
+    if rings:
+        # After everything else, so that a bank without rings is drawn exactly as before.
+        ctx.allow_overlap = True
+        for _ in range(rings):
+            pattern = Pattern(pattern_id=f"pat_{next(counter)}", name="collusion_ring", labelled=True)
+            collusion_ring(ctx, pattern)
+            patterns.append(pattern)
+        ctx.allow_overlap = False
+        for _ in range(round(config.profile.decoy_ratio * rings)):
+            pattern = Pattern(pattern_id=f"pat_{next(counter)}", name="collusion_ring", labelled=False)
+            friend_circle(ctx, pattern)
+            patterns.append(pattern)
     stripped = stripped_members(rng, patterns, config.profile.activity_camouflage)
 
     return Injection(

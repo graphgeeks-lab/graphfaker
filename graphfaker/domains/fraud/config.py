@@ -201,6 +201,12 @@ class FraudConfig(BaseModel):
     #: convention's 9. Raising it adds ordinary activity; the accounts and the number of patterns
     #: stay the same, so the fraud is a smaller share of the transactions.
     transactions_per_account: float | None = Field(default=None, gt=0.0)
+    #: Tight rings of quiet accounts trading among themselves, per 10,000 accounts (0, the default, adds
+    #: none). Each ring is 6 to 12 of the least active accounts, most pairs of which transact, like the
+    #: gambling and collusion rings in real transaction graphs; honest "friend circles" of the same shape
+    #: are added at the level's ``decoy_ratio``. Drawn after every other pattern, so 0 leaves a bank
+    #: exactly as it was.
+    collusion_rings: float = Field(default=0.0, ge=0.0)
 
     # ---------------------------------------------------------------- derived
 
@@ -245,6 +251,10 @@ class FraudConfig(BaseModel):
         # At least two of every typology, so small datasets still cover the
         # catalog; gen-fraud-graph's floor of 10 would leave most at zero.
         return CATALOG.total(self.scale)
+
+    @property
+    def num_collusion_rings(self) -> int:
+        return round(self.collusion_rings * self.num_accounts / 10_000)
 
     @property
     def pattern_counts(self) -> dict[str, int]:

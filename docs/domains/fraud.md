@@ -44,6 +44,7 @@ Relationships: `OWNS` (customer to account), `USES` (customer to device), and th
 | `count_signal` | 0 | how much fraud shows in transaction and partner counts |
 | `drift` | 0 | how much fraud changes over the period |
 | `rates` | `assumed` | `published` uses rates from published payment statistics |
+| `collusion_rings` | 0 | tight rings of quiet accounts trading among themselves, per 10,000 accounts, with honest look-alikes |
 | `patterns` | derived from scale | how many of each typology to inject, e.g. `{"cycle": 10, "fan_in": 5}` |
 | `regions` | 8 | latent regions; income, balances, merchant choice and transfer partners correlate within one |
 

@@ -128,11 +128,15 @@ fraud.generate(scale=0.01, hardness="high", attribute_blend=0.3, seed=1)
 
 The value is recorded in the manifest with the rest of `FraudConfig`.
 
-### Three more settings, all off by default
+### Four more settings, all off by default
 
 - **`count_signal`** (0 to 1). At 0 fraud shows mainly in amounts and timing. Raise it and accounts in fraud
   patterns do up to five times their usual business, mostly with new partners, which is how laundering shows
   in AMLworld. Look-alikes are left alone.
+- **`collusion_rings`** (rings per 10,000 accounts). Adds a shape the catalog lacks: 6 to 12 of the least active
+  accounts, most pairs of which pay each other, as gambling and collusion rings do in real transaction graphs.
+  They stand out by the shape (members who know each other and few others), not by amounts or counts. Honest
+  "friend circles" with the same shape are added at the level's decoy ratio. At 0 a bank is exactly as before.
 - **`drift`** (0 to 1). At 0 fraud is the same all period. Raise it and three typologies (`bust_out`,
   `synthetic_identity`, `mule_network`) start only in the last third, and planted amounts look more like
   ordinary ones as the period goes on, so a detector trained on the start can be tested on the end.
