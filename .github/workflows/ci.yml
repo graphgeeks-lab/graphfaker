@@ -92,7 +92,9 @@ jobs:
       - name: Install
         run: uv sync --locked --extra dev --extra examples --extra docs
       - name: pip-audit
-        run: uv run pip-audit --skip-editable --progress-spinner off
+        # CVE-2026-137940 (Pillow): dividing by -1 in ImageMath can crash on a crafted image. No fixed
+        # release exists yet, and nothing here uses ImageMath. Remove the ignore when one does.
+        run: uv run pip-audit --skip-editable --progress-spinner off --ignore-vuln CVE-2026-137940
 
   docs:
     name: docs build
