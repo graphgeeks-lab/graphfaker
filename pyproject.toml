@@ -147,6 +147,16 @@ dev = [
     "pip-audit",  # dependency vulnerability check
 ]
 
+[tool.uv]
+# docutils 0.23.1 fixes CVE-2026-144963 and CVE-2026-144966 (injection through image URIs and alt text).
+# Sphinx 9.1 and myst-parser 5.1, the newest for Python 3.12, still cap it below 0.23, but the docs build
+# the same with it. Python 3.10 stays on 0.21: its Sphinx 8.1 cannot start with 0.23, and no docs are built
+# there. Docs only. Drop this once the docs build on Python 3.13, where Sphinx 9.2 allows 0.23.
+override-dependencies = [
+    "docutils>=0.23.1; python_version >= '3.11'",
+    "docutils>=0.20,<0.22; python_version < '3.11'",
+]
+
 # For uv-managed environments (development and CI) torch on Linux comes from
 # the CPU index: the PyPI wheel drags several gigabytes of CUDA libraries that
 # the PyG export and its tests do not use. `pip install graphfaker[pyg]` is not
